@@ -9,7 +9,7 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, must equal userId)
 //   - gameId: string (required, must equal supported gameId)
-//   - name: string (required, trimmed non-empty, max 30 chars)
+//   - name: string (required, trimmed non-empty, max 20 chars)
 //   - score: int (required, 0 <= score <= maxAllowedScore(gameId) <= 9999999, monotonic on update)
 //   - date: string (required, ISO date string 10..35 chars)
 //   - updatedAt: timestamp (required, must equal request.time)
@@ -17,7 +17,7 @@ rules_version = '2';
 // Collection: /profiles/{userId}
 // Document ID: {userId} (Firebase Auth UID)
 // Fields:
-//   - name: string (required, trimmed non-empty, max 30 chars)
+//   - name: string (required, trimmed non-empty, max 20 chars)
 //   - updatedAt: timestamp (required, must equal request.time)
 //
 // ===============================================================
@@ -48,15 +48,17 @@ service cloud.firestore {
         9999999;
     }
 
+    function hasValidNickname(name) {
+      return name is string && name.trim().size() > 0 && name.matches('(?s).{1,20}');
+    }
+
     function hasValidScoreData(gameId, userId) {
       return request.resource.data.keys().hasOnly([
           'uid', 'gameId', 'name', 'score', 'date', 'updatedAt'
         ])
         && request.resource.data.uid == userId
         && request.resource.data.gameId == gameId
-        && request.resource.data.name is string
-        && request.resource.data.name.trim().size() > 0
-        && request.resource.data.name.size() <= 30
+        && hasValidNickname(request.resource.data.name)
         && request.resource.data.score is int
         && request.resource.data.score >= 0
         && request.resource.data.score <= 9999999
@@ -69,9 +71,7 @@ service cloud.firestore {
 
     function hasValidProfileData() {
       return request.resource.data.keys().hasOnly(['name', 'updatedAt'])
-        && request.resource.data.name is string
-        && request.resource.data.name.trim().size() > 0
-        && request.resource.data.name.size() <= 30
+        && hasValidNickname(request.resource.data.name)
         && request.resource.data.updatedAt == request.time;
     }
 

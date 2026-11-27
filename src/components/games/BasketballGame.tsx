@@ -1,12 +1,15 @@
 import { RotateCcw as GardenRestart } from 'lucide-react';
 import { isGamePaused } from '@/utils/gameActivity';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { playBasketballImpactSound, playBasketballMissSound, playBasketballReleaseSound, playSuccessSound, playErrorSound, playComboSound, playNewRecordSound, playSwishSound, playLevelUpSound } from '@/utils/soundEffects';
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import Leaderboard from '@/components/Leaderboard';
+import GameExitButton from '@/components/GameExitButton';
 import { alignRenderTimestamp, planPhysicsFrame, shouldRenderFrame } from './runner/runnerTiming';
 
 import { BALLS_PER_ROUND, BALL_R, BALL_TYPES, CANVAS_DPR_CAP, CH, CW, GRAVITY, HOOP_X, HOOP_Y, MAX_DRAG, MAX_SPEED, RIM_W, SHOT_POSITIONS, drawBall, drawBg, drawHoop, drawHoopFront, getTargetScore, isMobileDev, perspFloorY, safeRoundRect, type FloatMsg, type Phase, type TrailPt } from './basketball/basketballRuntime';
@@ -16,6 +19,7 @@ const MAX_RENDER_FPS = 60;
 
 /* ═══════════════ MAIN COMPONENT ═══════════════ */
 const BasketballGame = () => {
+    const navigate = useNavigate();
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const scaleRef = useRef(1);
@@ -70,6 +74,8 @@ const BasketballGame = () => {
     const [highScore, setHighScore] = useState(() => getHighScore('basketball'));
     const [isNewRecord, setIsNewRecord] = useState(false);
     const isNewRecordRef = useRef(false);
+    const returnToGames = useCallback(() => { navigate('/games'); }, [navigate]);
+    const resultDialogRef = useDialogFocus(returnToGames, phase === 'gameover');
 
     const floatMsgsRef = useRef<FloatMsg[]>([]);
 
@@ -612,7 +618,7 @@ const BasketballGame = () => {
             <motion.div className="text-center py-3" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
                 <h2 className="garden-entry-title text-2xl font-black text-foreground">🏀 Basket At</h2>
                 <p className="text-xs text-muted-foreground mt-0.5 mb-3">
-                    Topun yanından <strong>hoop yönüne doğru</strong> sürükle & bırak
+                    Topun yanından <strong>pota yönüne doğru</strong> sürükle ve bırak
                 </p>
 
                 {/* Top Seçimi */}
@@ -624,6 +630,7 @@ const BasketballGame = () => {
                             onClick={() => { setSelectedBall(ball.id); selectedBallRef.current = ball.id; }}
                             className={`garden-choice w-10 h-10 rounded-xl flex items-center justify-center transition-all ${selectedBall === ball.id ? 'bg-primary ring-2 ring-primary/40 scale-110 shadow-lg' : 'bg-muted hover:bg-muted/80'}`}
                             title={ball.name}
+                            aria-label={ball.name}
                         >
                             <span className="text-xl">{ball.label}</span>
                         </button>
@@ -708,16 +715,17 @@ const BasketballGame = () => {
             {/* Game over */}
             <AnimatePresence>
                 {phase === 'gameover' && (
-                    <motion.div className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto"
+                    <motion.div className="fixed inset-0 z-[80] flex overflow-y-auto p-4"
                         style={{ background: 'hsl(224 28% 5% / 0.92)' }}
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                        <motion.div className="flex flex-col items-center gap-5 p-8 rounded-3xl text-center max-h-[90vh]"
+                        <motion.div ref={resultDialogRef} role="dialog" aria-modal="true" aria-labelledby="basketball-result-title"
+                            tabIndex={-1} className="m-auto flex w-full flex-col items-center gap-5 rounded-3xl p-6 text-center sm:p-8"
                             style={{ background: 'hsl(224 24% 10%)', border: '1px solid hsl(220 20% 100% / 0.08)', maxWidth: 320 }}
                             initial={{ scale: 0.8, y: 40 }} animate={{ scale: 1, y: 0 }}
                             transition={{ type: 'spring', stiffness: 260, damping: 24 }}>
                             <span className="garden-legacy-decoration text-6xl">🏀</span>
                             <div>
-                                <h3 className="text-2xl font-black">{isNewRecord ? '🏆 Yeni Rekor!' : 'Oyun Bitti!'}</h3>
+                                <h3 id="basketball-result-title" className="text-2xl font-black">{isNewRecord ? '🏆 Yeni Rekor!' : 'Oyun Bitti!'}</h3>
                                 <p className="text-muted-foreground text-sm mt-1">{isNewRecord ? 'Muhteşem! 🎉' : 'Tekrar dene!'}</p>
                             </div>
                             <div className="grid grid-cols-2 gap-3 w-full">
@@ -732,12 +740,13 @@ const BasketballGame = () => {
                                 ))}
                             </div>
                             <Leaderboard gameId="basketball" />
-                            <motion.button onClick={startNewRound}
-                                whileHover={{ y: -2 }} whileTap={{}}
-                                className="garden-action-primary w-full py-3 rounded-2xl font-black text-white text-base"
-                                style={{ background: 'hsl(var(--primary))', boxShadow: '0 4px 20px hsl(var(--primary) / 0.4)' }}><GardenRestart size={16} aria-hidden="true" />
-                                Tekrar Oyna
-                            </motion.button>
+                            <div className="grid w-full gap-2">
+                                <motion.button type="button" onClick={startNewRound} whileHover={{ y: -2 }}
+                                    className="garden-action-primary w-full rounded-2xl py-3 text-base font-black">
+                                    <GardenRestart size={16} aria-hidden="true" /> Tekrar Oyna
+                                </motion.button>
+                                <GameExitButton className="w-full py-3 text-base" />
+                            </div>
                         </motion.div>
                     </motion.div>
                 )}

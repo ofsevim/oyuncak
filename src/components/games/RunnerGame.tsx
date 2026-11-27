@@ -1,6 +1,6 @@
 import { Play as GardenPlay, RotateCcw as GardenRestart } from 'lucide-react';
 import { drawRunnerFrame } from './runner/runnerRenderer';
-import { isGamePaused } from '@/utils/gameActivity';
+import { isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -9,18 +9,23 @@ import { playPopSound, playSuccessSound, playErrorSound, playNewRecordSound, pla
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
+import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { useLandscape } from '@/hooks/useLandscape';
 import { IS_MOBILE } from '@/utils/platform';
 import Leaderboard from '@/components/Leaderboard';
+import GameExitButton from '@/components/GameExitButton';
 
 import { CANVAS_DPR_CAP, CHARACTERS, CH, COLLECT_DEFS, CW, DIFF_CONFIG, DOUBLE_JUMP_FORCE, GRAVITY, GROUND_Y, HUD_UPDATE_MS, JUMP_FORCE, MAX_LIVES, MAX_PARTICLES, OBS_DEFS, boxHit, weightedRandom, type Collectible, type Difficulty, type FloatingText, type GamePhase, type Obstacle, type Particle, type RenderCache } from './runner/runnerRuntime';
 import { alignRenderTimestamp, planPhysicsFrame, shouldRenderFrame } from './runner/runnerTiming';
+
+type TimedPowerUp = 'magnet' | 'x2' | 'rocket';
 
 /* ═══════════════════════════════════════════
    MAIN COMPONENT
    ═══════════════════════════════════════════ */
 const RunnerGame = () => {
   const navigate = useNavigate();
+  const returnToGames = useCallback(() => { navigate('/games'); }, [navigate]);
   useLandscape();
   /* ── State ── */
   const [phase, setPhase] = useState<GamePhase>('menu');
@@ -39,6 +44,9 @@ const RunnerGame = () => {
   const [showRocket, setShowRocket] = useState(false);
   const [isPortrait, setIsPortrait] = useState(false);
   const [isPageVisible, setIsPageVisible] = useState(() => document.visibilityState !== 'hidden');
+  const showRotatePrompt = isPortrait && phase === 'playing';
+  const rotationDialogRef = useDialogFocus(returnToGames, showRotatePrompt);
+  const resultDialogRef = useDialogFocus(returnToGames, phase === 'gameover');
 
   /* ── Refs ── */
   const rafRef = useRef(0);
@@ -84,7 +92,8 @@ const RunnerGame = () => {
   const emittedMaxComboRef = useRef(0);
   const floatingTextsRef = useRef<FloatingText[]>([]);
   const renderCacheRef = useRef<RenderCache | null>(null);
-  const { safeTimeout, clearAllTimeouts } = useSafeTimeouts();
+  const { safeTimeout, clearSafeTimeout, clearAllTimeouts } = useSafeTimeouts();
+  const powerUpTimers = useRef<Partial<Record<TimedPowerUp, ReturnType<typeof setTimeout>>>>({});
 
   /* Sync refs - single effect for all refs */
   useEffect(() => {
@@ -98,6 +107,15 @@ const RunnerGame = () => {
   }, [phase, difficulty, showShield, showMagnet, showX2, showRocket, character]);
 
   /* Helpers */
+  const refreshPowerUp = useCallback((type: TimedPowerUp, duration: number, expire: () => void) => {
+    const previous = powerUpTimers.current[type];
+    if (previous !== undefined) clearSafeTimeout(previous);
+    powerUpTimers.current[type] = safeTimeout(() => {
+      delete powerUpTimers.current[type];
+      expire();
+    }, duration);
+  }, [clearSafeTimeout, safeTimeout]);
+
   const addFloat = useCallback((x: number, y: number, text: string, color: string) => {
     floatingTextsRef.current.push({
       id: floatIdRef.current++,
@@ -319,7 +337,7 @@ const RunnerGame = () => {
             case 'magnet':
               setShowMagnet(true); magnetRef.current = true;
               addFloat(c.x, c.y - 15, '🧲 Mıknatıs!', '#ef4444');
-              safeTimeout(() => { setShowMagnet(false); magnetRef.current = false; }, 8000);
+              refreshPowerUp('magnet', 8000, () => { setShowMagnet(false); magnetRef.current = false; });
               playSuccessSound(); break;
             case 'shield':
               setShowShield(true); shieldRef.current = true;
@@ -327,13 +345,13 @@ const RunnerGame = () => {
             case 'x2':
               setShowX2(true); x2Ref.current = true;
               addFloat(c.x, c.y - 15, '×2 Çarpan!', '#a855f7');
-              safeTimeout(() => { setShowX2(false); x2Ref.current = false; }, 10000);
+              refreshPowerUp('x2', 10000, () => { setShowX2(false); x2Ref.current = false; });
               playSuccessSound(); break;
             case 'rocket':
               setShowRocket(true); rocketRef.current = true;
               happyTimerRef.current = 80;
               addFloat(c.x, c.y - 15, '🚀 Gökkuşağı Roketi!', '#a855f7');
-              safeTimeout(() => { setShowRocket(false); rocketRef.current = false; }, 4500);
+              refreshPowerUp('rocket', 4500, () => { setShowRocket(false); rocketRef.current = false; });
               playSuccessSound();
               for (let ci = 0; ci < 6; ci++) {
                 collectiblesRef.current.push({
@@ -417,7 +435,7 @@ const RunnerGame = () => {
       if (ft.life > 0) floatingTextsRef.current[fWrite++] = ft;
     }
     floatingTextsRef.current.length = fWrite;
-  }, [spawnP, addFloat, safeTimeout]);
+  }, [spawnP, addFloat, safeTimeout, refreshPowerUp]);
 
   const gameLoop = useCallback((timestamp: number) => {
     if (isGamePaused()) { lastTimeRef.current = 0; rafRef.current = requestAnimationFrame(gameLoop); return; }
@@ -457,7 +475,7 @@ const RunnerGame = () => {
      CONTROLS
      ═══════════════════════════════════════════ */
   const jump = useCallback(() => {
-    if (phaseRef.current !== 'playing') return;
+    if (phaseRef.current !== 'playing' || isGamePaused()) return;
     const p = playerRef.current;
     if (p.grounded) {
       p.vy = JUMP_FORCE; p.grounded = false; p.jumps = 1;
@@ -471,6 +489,7 @@ const RunnerGame = () => {
   }, [spawnP]);
 
   const startGame = useCallback(() => {
+    if (isGamePaused()) return;
     charRef.current = character;
     diffRef.current = DIFF_CONFIG[difficulty];
     playerRef.current = { x: 90, y: GROUND_Y, vy: 0, w: 46, h: 54, grounded: true, jumps: 0, squash: 1, stretch: 1, landTimer: 0 };
@@ -492,6 +511,7 @@ const RunnerGame = () => {
     setIsNewRecord(false);
     floatingTextsRef.current = [];
     clearAllTimeouts();
+    powerUpTimers.current = {};
     phaseRef.current = 'playing';
     setPhase('playing');
 
@@ -543,7 +563,8 @@ const RunnerGame = () => {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); jump(); }
+      if (e.repeat || shouldIgnoreGameKey(e)) return;
+      if (phase === 'playing' && (e.code === 'Space' || e.code === 'ArrowUp')) { e.preventDefault(); jump(); }
       if (phase === 'gameover' && e.code === 'Enter') startGame();
     };
     window.addEventListener('keydown', onKey);
@@ -642,7 +663,7 @@ const RunnerGame = () => {
     document.documentElement.style.overflow = 'hidden';
     const preventTouchScroll = (e: TouchEvent) => {
       const target = e.target as HTMLElement;
-      if (target.closest('[data-game-area]') || target.tagName === 'CANVAS') e.preventDefault();
+      if (phase === 'playing' && target.closest('[data-game-area]')) e.preventDefault();
     };
     document.addEventListener('touchmove', preventTouchScroll, { passive: false });
     return () => {
@@ -736,7 +757,7 @@ const RunnerGame = () => {
         animate={{ opacity: 1 }}
         style={{
           background: '#000',
-          touchAction: 'none',
+          touchAction: phase === 'playing' ? 'none' : 'pan-y',
           overscrollBehavior: 'none',
           WebkitOverflowScrolling: 'auto',
           /* iOS safe area: canvas siyah zemin üzerinde, notch alanı siyah kalır */
@@ -748,7 +769,7 @@ const RunnerGame = () => {
       >
         {/* Geri butonu — safe area altında */}
         <button
-          onClick={() => navigate('/games')}
+          onClick={returnToGames}
           className="garden-action-secondary absolute left-2 md:left-3 min-h-11 px-3 py-2 rounded-xl font-bold flex items-center gap-1.5 text-[10px] md:text-xs transition-all"
           style={{
             top: 'calc(env(safe-area-inset-top, 8px) + 8px)',
@@ -768,6 +789,7 @@ const RunnerGame = () => {
           ref={containerRef}
           className="w-full h-full relative touch-none overflow-hidden flex items-center justify-center select-none"
           onPointerDown={(e) => {
+            if (isGamePaused()) return;
             if ((e.target as HTMLElement).closest('button')) return;
             lastPointerJumpRef.current = Date.now();
             jump();
@@ -884,16 +906,21 @@ const RunnerGame = () => {
               exit={{ opacity: 0 }}
             >
               <motion.div
+                ref={resultDialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="runner-result-title"
+                tabIndex={-1}
                 className="w-full max-w-2xl max-h-[85vh] overflow-y-auto flex flex-col items-center gap-3 py-3 md:py-8 px-3 md:px-6 glass-card neon-border rounded-3xl text-center"
                 initial={{ opacity: 0, y: 30, scale: 0.9 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 30, scale: 0.9 }}
                 transition={{ type: 'spring', damping: 20 }}
               >
-                <motion.p className="text-3xl md:text-5xl font-black text-gradient"
+                <motion.h2 id="runner-result-title" className="text-3xl md:text-5xl font-black text-gradient"
                   initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', damping: 10, delay: 0.1 }}>
                   Oyun Bitti!
-                </motion.p>
+                </motion.h2>
                 <div className="flex flex-wrap justify-center gap-2 md:gap-4">
                   <div className="glass-card px-3 md:px-5 py-2 md:py-3 rounded-xl border border-primary/20">
                     <p className="text-[10px] md:text-xs text-muted-foreground font-bold">Skor</p>
@@ -918,7 +945,7 @@ const RunnerGame = () => {
                     🏆 Yeni Rekor! 🏆
                   </motion.p>
                 )}
-                <div className="flex gap-3 mt-2">
+                <div className="mt-2 flex flex-wrap justify-center gap-2">
                   <motion.button onClick={startGame} className="garden-action-primary btn-gaming px-8 py-3 text-lg"
                     whileHover={{}} whileTap={{}}><GardenRestart size={16} aria-hidden="true" />
                     Tekrar
@@ -935,6 +962,7 @@ const RunnerGame = () => {
                     whileHover={{}} whileTap={{}}>
                     ← Menü
                   </motion.button>
+                  <GameExitButton />
                 </div>
               </motion.div>
             </motion.div>
@@ -947,6 +975,7 @@ const RunnerGame = () => {
         {phase === 'playing' && (
           <motion.button
             onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); jump(); }}
+            onClick={(e) => { if (e.detail === 0) jump(); }}
             aria-label="Zıpla"
             className="garden-action-secondary touch-controls-flex md:hidden fixed bottom-6 right-6 w-16 h-16 rounded-full flex items-center justify-center text-2xl font-black shadow-2xl z-[60] touch-manipulation select-none"
             style={{
@@ -963,17 +992,23 @@ const RunnerGame = () => {
       </AnimatePresence>
 
       {/* Rotate Prompt Overlay */}
-      <AnimatePresence>
-        {isPortrait && phase === 'playing' && (
-          <motion.div
-            className="garden-board-overlay fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/95 text-white p-6 text-center"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <motion.div animate={{ rotate: 90 }} transition={{ repeat: Infinity, duration: 1.5, ease: "easeInOut" }} className="garden-legacy-decoration text-6xl mb-6">📱</motion.div>
-            <h3 className="text-2xl font-black mb-3 text-gradient">Lütfen Cihazı Döndürün</h3>
-            <p className="text-muted-foreground font-medium">Bu oyun en iyi yatay (landscape) modda oynanır.</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {showRotatePrompt && (
+        <motion.div
+          ref={rotationDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="runner-rotation-title"
+          tabIndex={-1}
+          className="garden-board-overlay fixed inset-0 z-[85] flex overflow-y-auto bg-black/95 p-6 text-center"
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+        >
+          <div className="m-auto max-w-sm space-y-4">
+            <h2 id="runner-rotation-title" className="text-2xl font-black">Lütfen Cihazı Döndürün</h2>
+            <p className="text-muted-foreground font-medium">Bu oyun en iyi yatay modda oynanır.</p>
+            <GameExitButton />
+          </div>
+        </motion.div>
+      )}
     </>
   );
 };

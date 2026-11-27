@@ -7,6 +7,7 @@ test.use({ serviceWorkers: 'block' });
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
+    if (window !== window.top) return;
     localStorage.setItem('oyuncak.nickname.asked', '1');
     localStorage.setItem('oyuncak.preferences.v1', JSON.stringify({ shareScores:false, reducedMotion:false, breakMinutes:0 }));
   });
@@ -32,7 +33,7 @@ for (const route of ['/', '/games', '/draw', '/story', '/parents', ...GAME_CATAL
 
 test.describe('offline installation', () => {
 test.use({ serviceWorkers: 'allow' });
-test('tank iframe loads after redirected precaching and reloads offline', async ({ page, context, browserName }) => {
+test('Tank Arena package loads after precaching and reloads offline', async ({ page, context, browserName }) => {
   // WebKit, çevrimdışı modda sayfa yenilemeyi motor düzeyinde reddediyor
   // ("WebKit encountered an internal error"). Kapsam Chromium projelerinde korunur.
   test.skip(browserName === 'webkit', 'WebKit engine cannot reload while offline');

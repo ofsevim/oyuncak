@@ -1,11 +1,12 @@
-import { useEffect, useRef, useCallback, type CSSProperties } from 'react';
+import { useEffect, useRef, useCallback, useState, type CSSProperties } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import useHighScore from '@/hooks/useHighScore';
 import Leaderboard from '@/components/Leaderboard';
 import { GAME_ACTIVITY_EVENT, isGamePaused } from '@/utils/gameActivity';
-import { isMuted } from '@/utils/soundEffects';
+import { isMuted, playGameSample } from '@/utils/soundEffects';
 import { extractBattleCityGameOverScore, isTrustedBattleCityMessage } from './battleCityLogic';
+import battleCityPage from 'virtual:battle-city-page';
 
 interface BattleCityGameProps {
     onActiveGameChange?: (active: boolean) => void;
@@ -28,16 +29,43 @@ const touchSafeStyle = {
     caretColor: 'transparent',
 } satisfies TouchSafeStyle;
 
-const battleCitySrc = `${import.meta.env.BASE_URL}games/battlecity/BattleCity.html`;
-
-function getBattleCityOrigin(): string {
-    return new URL(battleCitySrc, window.location.href).origin;
-}
+const battleCitySrc = import.meta.env.BASE_URL + battleCityPage;
 
 const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const { highScore, checkAndSave } = useHighScore(GAME_ID);
+    const [frameHtml, setFrameHtml] = useState('');
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [loadAttempt, setLoadAttempt] = useState(0);
+    const soundsRef = useRef<Record<string, string>>({});
+    const activeSounds = useRef(new Map<string, AbortController>());
+    const stopSounds = useCallback(() => {
+        activeSounds.current.forEach((sound) => sound.abort());
+        activeSounds.current.clear();
+    }, []);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        // Fetch from the parent so its Service Worker can supply the offline package.
+        void fetch(battleCitySrc, { signal: controller.signal }).then((response) => {
+            if (!response.ok) throw new Error('Tank Arena package unavailable');
+            return response.text();
+        }).then((html) => {
+            if (controller.signal.aborted) return;
+            const frameDocument = new DOMParser().parseFromString(html, 'text/html');
+            const media = frameDocument.getElementById('battlecity-media');
+            if (!media?.textContent) throw new Error('Invalid Tank Arena package');
+            const sounds = JSON.parse(media.textContent).sounds;
+            if (!sounds || typeof sounds !== 'object') throw new Error('Invalid Tank Arena audio');
+            soundsRef.current = sounds;
+            frameDocument.documentElement.dataset.parentOrigin = window.location.origin;
+            setFrameHtml('<!doctype html>' + frameDocument.documentElement.outerHTML);
+        }).catch(() => {
+            if (!controller.signal.aborted) setLoadFailed(true);
+        });
+        return () => controller.abort();
+    }, [loadAttempt]);
 
     useEffect(() => {
         onActiveGameChange?.(true);
@@ -47,7 +75,16 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
     /* ── Skor köprüsü: iframe oyun sonunda skoru bildirir → kaydet + rekoru duyur ── */
     useEffect(() => {
         const onMessage = (e: MessageEvent) => {
-            if (!isTrustedBattleCityMessage(e.source, iframeRef.current?.contentWindow, e.origin, getBattleCityOrigin())) return;
+            if (!isTrustedBattleCityMessage(e.source, iframeRef.current?.contentWindow, e.origin)) return;
+            if (e.data?.type === 'battlecity:sound' && typeof e.data.sound === 'string') {
+                const name = e.data.sound as string;
+                if (isGamePaused() || isMuted() || !Object.prototype.hasOwnProperty.call(soundsRef.current, name)) return;
+                activeSounds.current.get(name)?.abort();
+                const controller = new AbortController();
+                activeSounds.current.set(name, controller);
+                void playGameSample(soundsRef.current[name], controller.signal).catch(() => {});
+                return;
+            }
             const score = extractBattleCityGameOverScore(e.data);
             if (score === null) return;
             const isNewRecord = checkAndSave(score);
@@ -56,8 +93,11 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
             }
         };
         window.addEventListener('message', onMessage);
-        return () => window.removeEventListener('message', onMessage);
-    }, [checkAndSave]);
+        return () => {
+            window.removeEventListener('message', onMessage);
+            stopSounds();
+        };
+    }, [checkAndSave, stopSounds]);
 
     /* Responsive scale: React state kullanmadan doğrudan DOM güncelle → re-render yok */
     useEffect(() => {
@@ -85,7 +125,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
         /* İlk render için hemen uygula */
         applyScale(container.getBoundingClientRect().width);
         return () => { ro.disconnect(); cancelAnimationFrame(resizeFrame); };
-    }, []);
+    }, [frameHtml]);
 
     /* Focus iframe */
     const focusIframe = useCallback(() => {
@@ -106,12 +146,14 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
         const cw = iframeRef.current?.contentWindow;
         if (!cw) return;
 
-        cw.postMessage({ type, keyCode }, getBattleCityOrigin());
+        // The sandbox has an opaque origin. Only send controls to this frame.
+        cw.postMessage({ type, keyCode }, '*');
     }, []);
 
     const pressTimers = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
     const pressKey = useCallback((key: string) => {
+        if (isGamePaused()) return;
         focusIframe();
         sendKey(key, 'keydown');
         const t = setTimeout(() => {
@@ -124,6 +166,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
     const holdTimers = useRef<Record<string, ReturnType<typeof setInterval>>>({});
 
     const startHold = useCallback((key: string) => {
+        if (isGamePaused()) return;
         focusIframe();
         if (holdTimers.current[key]) {
             clearInterval(holdTimers.current[key]);
@@ -143,12 +186,13 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
 
     const syncActivity = useCallback(() => {
         const paused = isGamePaused();
+        if (paused || isMuted()) stopSounds();
         if (paused) {
             Object.keys(holdTimers.current).forEach(stopHold);
             ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter'].forEach((key) => sendKey(key, 'keyup'));
         }
-        iframeRef.current?.contentWindow?.postMessage({ type: 'oyuncak:activity', paused, muted: isMuted() }, getBattleCityOrigin());
-    }, [sendKey, stopHold]);
+        iframeRef.current?.contentWindow?.postMessage({ type: 'oyuncak:activity', paused, muted: isMuted() }, '*');
+    }, [sendKey, stopHold, stopSounds]);
 
     useEffect(() => {
         window.addEventListener(GAME_ACTIVITY_EVENT, syncActivity);
@@ -174,24 +218,17 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
         event.preventDefault();
     }, []);
 
-    const preventTouchDefault = useCallback((event: { preventDefault: () => void; stopPropagation?: () => void }) => {
-        event.preventDefault();
-        event.stopPropagation?.();
-    }, []);
-
     /* D-pad button */
     const DpadBtn = ({ arrow, label, keyName }: { arrow: string; label: string; keyName: string }) => (
         <motion.button
+            type="button"
             aria-label={label}
             draggable={false}
             onPointerDown={(e) => { e.preventDefault(); startHold(keyName); }}
             onPointerUp={(e) => { e.preventDefault(); stopHold(keyName); }}
             onPointerCancel={() => stopHold(keyName)}
             onPointerLeave={() => stopHold(keyName)}
-            onTouchStart={preventTouchDefault}
-            onTouchMove={preventTouchDefault}
-            onTouchEnd={preventTouchDefault}
-            onTouchCancel={preventTouchDefault}
+            onClick={(event) => { if (event.detail === 0) pressKey(keyName); }}
             onContextMenu={(e) => e.preventDefault()}
             onDragStart={preventDefault}
             whileTap={{ scale: 0.85 }}
@@ -252,14 +289,18 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                 onClick={focusIframe}
             >
                 {/* iframe: GPU hızlandırmalı — transform doğrudan DOM'a yazılır */}
-                <iframe
+                {frameHtml ? <iframe
                     ref={iframeRef}
-                    src={battleCitySrc}
+                    srcDoc={frameHtml}
                     title="Tank Arena"
-                    sandbox="allow-scripts allow-same-origin"
+                    sandbox="allow-scripts"
+                    referrerPolicy="no-referrer"
                     scrolling="no"
                     tabIndex={0}
-                    onLoad={() => { focusIframe(); syncActivity(); }}
+                    onLoad={() => {
+                        if (!isGamePaused() && !document.querySelector('[aria-modal="true"]')) focusIframe();
+                        syncActivity();
+                    }}
                     style={{
                         width: NATIVE_W,
                         height: NATIVE_H,
@@ -276,7 +317,13 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                         /* Tarayıcıya GPU katmanı aç */
                         backfaceVisibility: 'hidden',
                     }}
-                />
+                /> : <div className="grid h-full place-content-center gap-3 p-4 text-center text-white">
+                    <p role="status">{loadFailed ? 'Tank Arena yüklenemedi.' : 'Tank Arena yükleniyor…'}</p>
+                    {loadFailed && <button type="button" className="garden-action-secondary p-2" onClick={() => {
+                        setLoadFailed(false);
+                        setLoadAttempt((attempt) => attempt + 1);
+                    }}>Tekrar dene</button>}
+                </div>}
             </motion.div>
 
             {/* ── Mobile controls (md+'da gizli) ── */}
@@ -285,17 +332,11 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.15 }}
-                onTouchStart={preventTouchDefault}
-                onTouchMove={preventTouchDefault}
-                onTouchEnd={preventTouchDefault}
                 style={touchSafeStyle}
             >
                 {/* BAŞLAT / PAUSE */}
                 <motion.button
-                    onTouchStart={(e) => { e.preventDefault(); pressKey('Enter'); }}
-                    onTouchMove={preventTouchDefault}
-                    onTouchEnd={preventTouchDefault}
-                    onTouchCancel={preventTouchDefault}
+                    type="button"
                     onContextMenu={(e) => e.preventDefault()}
                     onDragStart={preventDefault}
                     onClick={() => pressKey('Enter')}
@@ -310,7 +351,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                         ...touchSafeStyle,
                     }}
                 >
-                    ▶ BAŞLAT / PAUSE
+                    ▶ BAŞLAT / DURAKLAT
                 </motion.button>
 
                 {/* D-pad + Fire */}
@@ -340,15 +381,14 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
 
                     {/* Fire button */}
                     <motion.button
+                        type="button"
+                        aria-label="Ateş et"
                         draggable={false}
                         onPointerDown={(e) => { e.preventDefault(); startHold(' '); }}
                         onPointerUp={(e) => { e.preventDefault(); stopHold(' '); }}
                         onPointerCancel={() => stopHold(' ')}
                         onPointerLeave={() => stopHold(' ')}
-                        onTouchStart={preventTouchDefault}
-                        onTouchMove={preventTouchDefault}
-                        onTouchEnd={preventTouchDefault}
-                        onTouchCancel={preventTouchDefault}
+                        onClick={(event) => { if (event.detail === 0) pressKey(' '); }}
                         onContextMenu={(e) => e.preventDefault()}
                         onDragStart={preventDefault}
                         whileTap={{ scale: 0.88 }}
@@ -379,7 +419,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                 {[
                     { key: '↑ ↓ ← →', desc: 'Hareket' },
                     { key: 'Space', desc: 'Ateş Et' },
-                    { key: 'Enter', desc: 'Başlat / Pause' },
+                    { key: 'Enter', desc: 'Başlat / Duraklat' },
                 ].map(({ key, desc }) => (
                     <div key={key} className="flex items-center gap-1.5">
                         <kbd style={{

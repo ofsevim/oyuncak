@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -12,7 +13,7 @@ export default function PWAUpdatePrompt() {
   const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return undefined;
+    if (Capacitor.isNativePlatform() || !('serviceWorker' in navigator)) return undefined;
     const onReady = () => setReady(true);
     window.addEventListener(SERVICE_WORKER_UPDATE_EVENT, onReady);
     void navigator.serviceWorker

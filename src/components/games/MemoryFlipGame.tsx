@@ -37,15 +37,13 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
   const [hintsLeft, setHintsLeft] = useState(1);
   const [showHint, setShowHint] = useState(false);
   const [matchedCount, setMatchedCount] = useState(0);
-  const { safeTimeout, safeInterval, clearSafeInterval, clearAll, clearAllIntervals } = useSafeTimeouts();
+  const { safeTimeout, safeInterval, clearSafeInterval, clearAll } = useSafeTimeouts();
   // gridSize < 6 iken tamamlanınca otomatik bir üst seviyeye geç (6x6 son seviye)
   const canAutoAdvance = gridSize < 6;
 
-  const initializeGame = useCallback((size?: GridSize) => {
+  const initializeGame = useCallback((size: GridSize) => {
     clearAll();
-    clearAllIntervals();
-    const gs = size ?? gridSize;
-    const totalCards = gs * gs;
+    const totalCards = size * size;
     const pairCount = Math.floor(totalCards / 2);
     const selectedEmojis = shuffleArray(ALL_EMOJIS).slice(0, pairCount);
     const gameEmojis = [...selectedEmojis, ...selectedEmojis];
@@ -58,12 +56,12 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
     setIsChecking(false);
     setTimer(0);
     setIsTimerRunning(false);
-    setHintsLeft(gs <= 4 ? 1 : 2);
+    setHintsLeft(size <= 4 ? 1 : 2);
     setShowHint(false);
     setMatchedCount(0);
-  }, [gridSize, clearAll, clearAllIntervals]);
+  }, [clearAll]);
 
-  useEffect(() => { initializeGame(); }, [initializeGame]);
+  useEffect(() => { initializeGame(gridSize); }, [gridSize, initializeGame]);
 
   // Timer
   useEffect(() => {
@@ -73,10 +71,12 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
     }
   }, [isTimerRunning, safeInterval, clearSafeInterval]);
 
+  const hintDisabled = hintsLeft <= 0 || showHint || isChecking;
   const useHint = () => {
-    if (hintsLeft <= 0 || showHint) return;
+    if (hintDisabled) return;
     setHintsLeft(p => p - 1);
     setShowHint(true);
+    setFlippedCards([]);
     setCards(prev => prev.map(c => ({ ...c, isFlipped: true })));
     safeTimeout(() => {
       setCards(prev => prev.map(c => c.isMatched ? c : { ...c, isFlipped: false }));
@@ -147,13 +147,10 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
   }, [allMatched, showSuccess, gridSize, moves, canAutoAdvance, safeTimeout]);
 
   const handleSuccessClose = () => {
-    setShowSuccess(false);
     if (canAutoAdvance) {
-      const next = (gridSize + 1) as GridSize;
-      setGridSize(next);
-      initializeGame(next);
+      setGridSize((gridSize + 1) as GridSize);
     } else {
-      initializeGame();
+      initializeGame(gridSize);
     }
   };
 
@@ -168,7 +165,10 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
       {/* Grid size selector */}
       <div className="flex gap-1.5 p-1 rounded-xl glass-card border border-white/10">
         {([3, 4, 5, 6] as GridSize[]).map((size) => (
-          <button key={size} onClick={() => { setGridSize(size); initializeGame(size); }}
+          <button key={size} onClick={() => {
+            if (size === gridSize) initializeGame(size);
+            else setGridSize(size);
+          }}
             className={`garden-choice px-3 py-1.5 rounded-lg font-bold text-sm transition-all ${gridSize === size ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/30' : 'text-muted-foreground hover:text-foreground hover:bg-white/5 active:text-foreground active:bg-white/5'}`} aria-pressed={gridSize === size}>
             {size}x{size}
           </button>
@@ -186,7 +186,7 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
         <div className="glass-card px-3 py-1.5 border border-green-500/20 rounded-xl">
           <span className="text-sm font-bold text-green-400">✓ {matchedCount}/{totalPairs}</span>
         </div>
-        <button onClick={useHint} disabled={hintsLeft <= 0 || showHint}
+        <button onClick={useHint} disabled={hintDisabled}
           className={`garden-action-secondary glass-card px-3 py-1.5 rounded-xl text-sm font-bold transition-all ${hintsLeft > 0 ? 'text-yellow-400 border border-yellow-500/20 hover:bg-yellow-500/10 active:bg-yellow-500/10' : 'text-muted-foreground/40 border border-white/5'}`}>
           💡 İpucu ({hintsLeft})
         </button>
@@ -223,7 +223,7 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
           })}
         </div>
         <div className="flex justify-center mt-6">
-          <button onClick={() => initializeGame()} className="garden-action-secondary px-6 py-2.5 glass-card border border-primary/20 text-primary rounded-full font-bold text-base hover:bg-primary/10 active:bg-primary/10 transition-colors">
+          <button onClick={() => initializeGame(gridSize)} className="garden-action-secondary px-6 py-2.5 glass-card border border-primary/20 text-primary rounded-full font-bold text-base hover:bg-primary/10 active:bg-primary/10 transition-colors">
             🔄 Yeniden Başla
           </button>
         </div>

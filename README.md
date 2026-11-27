@@ -2,7 +2,7 @@
 
 Reklamsız, güvenli ve hızlı çocuk oyunları platformu. React + TypeScript + Tailwind CSS + Capacitor (Android) üzerine kurulu PWA.
 
-- 21 interaktif oyun
+- 22 interaktif oyun
 - Serbest çizim stüdyosu
 - İnteraktif hikayeler
 - Firebase ile global liderlik tablosu
@@ -95,6 +95,10 @@ src/
 - Skor yazımları Firestore güvenlik kurallarıyla kullanıcıya ait belgeyle sınırlandırılır
 - CSP ve XSS önlemleri mevcuttur
 - Takma ad istemcide temizlenir; Firestore kuralları sahiplik, alanlar, türler ve sınırları doğrular. İstemci skorunun gerçek oyundan geldiğini kanıtlamaz.
+
+Tank Arena kaynakları `vendor/battlecity` altında tutulur. Derleme, oyunu çevrimdışı açılabilen tek bir HTML dosyasına paketler. Bu dosya izole bir iframe içinde çalışır. Oyun betikleri değiştiğinde derleme güncel CSP özetini bildirir. Bildirilen değeri hem `public/_headers` hem de `firebase.json` içindeki `script-src` listesine işleyin.
+
+Geçmiş denetim ve doğrulama kayıtları [proje arşivinde](docs/archive/README.md) tutulur.
 
 ## Dağıtım
 

@@ -5,21 +5,36 @@ import {
   isValidScore,
   sanitizeName,
 } from '../functions/scoreValidation.js';
+import { loadTsModule } from './helpers/load-ts-module.mjs';
 
-export function run() {
+export async function run() {
   assert.equal(isValidGameId('runner'), true);
   assert.equal(isValidGameId('connect-four'), true);
   assert.equal(isValidGameId('word-search'), true);
   assert.equal(isValidGameId('color-sort'), true);
   assert.equal(isValidGameId('brick-breaker'), true);
   assert.equal(isValidGameId('unknown-game'), false);
-  assert.equal(isValidScore(0), true);
-  assert.equal(isValidScore(MAX_SCORE), true);
-  assert.equal(isValidScore(MAX_SCORE + 1), false);
-  assert.equal(isValidScore(1.5), false);
+  const { isValidScore: isValidClientScore } = await loadTsModule('src/utils/scoreSyncQueueState.ts');
+  for (const validate of [isValidScore, isValidClientScore]) {
+    const caps = [
+      ['runner', MAX_SCORE],
+      ['2048', 500_000],
+      ['maze', 25_000],
+      ['memory-3x3', 10_000], ['memory-4x4', 10_000], ['memory-5x5', 10_000], ['memory-6x6', 10_000],
+      ['color-sort', 5_000],
+      ['connect-four', 2_000], ['word-search', 2_000],
+    ];
+    for (const [gameId, cap] of caps) {
+      assert.equal(validate(gameId, cap), true, `${gameId} accepts its cap`);
+      assert.equal(validate(gameId, cap + 1), false, `${gameId} rejects scores above its cap`);
+    }
+    assert.equal(validate('runner', 0), true);
+    assert.equal(validate('runner', 1.5), false);
+    assert.equal(validate('unknown-game', 10), false);
+  }
   assert.equal(sanitizeName('  <Ali>\n  '), 'Ali');
   assert.equal(sanitizeName(''), 'Anonim Oyuncu');
-  assert.equal(sanitizeName('a'.repeat(40)).length, 30);
+  assert.equal(sanitizeName('🐱'.repeat(21)), '🐱'.repeat(20));
 }
 
 export default run;

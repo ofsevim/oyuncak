@@ -1,7 +1,8 @@
 import { Play as GardenPlay, RotateCcw as GardenRestart } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { playSuccessSound, playErrorSound, playLevelUpSound, playNewRecordSound } from '@/utils/soundEffects';
+import { isGamePaused } from '@/utils/gameActivity';
+import { playSimonNote, playSuccessSound, playErrorSound, playLevelUpSound, playNewRecordSound } from '@/utils/soundEffects';
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
 import Leaderboard from '@/components/Leaderboard';
@@ -32,7 +33,6 @@ const SimonSaysGame = () => {
     const [activeButton, setActiveButton] = useState<number | null>(null);
     const [wrongButton, setWrongButton] = useState<number | null>(null);
 
-    const audioCtxRef = useRef<AudioContext | null>(null);
     const abortRef = useRef(false);
     const sequenceIdRef = useRef(0);
     const scoreRef = useRef(0);
@@ -45,45 +45,8 @@ const SimonSaysGame = () => {
     useEffect(() => {
         return () => {
             abortRef.current = true;
-            audioCtxRef.current?.close().catch(() => { });
         };
     }, []);
-
-    const getAudioContext = useCallback(() => {
-        if (!audioCtxRef.current) {
-            const Context = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-            if (!Context) return null;
-            try { audioCtxRef.current = new Context(); } catch { return null; }
-        }
-        if (audioCtxRef.current.state === 'suspended') audioCtxRef.current.resume().catch(() => {});
-        return audioCtxRef.current;
-    }, []);
-
-    const playNote = useCallback((freq: number) => {
-        const ctx = getAudioContext();
-        if (!ctx) return;
-        const osc1 = ctx.createOscillator();
-        const osc2 = ctx.createOscillator();
-        const gain = ctx.createGain();
-
-        osc1.type = 'triangle';
-        osc2.type = 'sine';
-        osc1.frequency.setValueAtTime(freq, ctx.currentTime);
-        osc2.frequency.setValueAtTime(freq * 2, ctx.currentTime);
-
-        gain.gain.setValueAtTime(0.5, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.1, ctx.currentTime + 0.1);
-        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
-
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(ctx.destination);
-
-        osc1.start();
-        osc2.start();
-        osc1.stop(ctx.currentTime + 0.5);
-        osc2.stop(ctx.currentTime + 0.5);
-    }, [getAudioContext]);
 
     const bgDots = useMemo(() => Array.from({ length: 30 }, (_, i) => ({
         id: i, x: Math.random() * 100, y: Math.random() * 100,
@@ -109,7 +72,7 @@ const SimonSaysGame = () => {
             const btn = BUTTONS[btnId];
 
             setActiveButton(btnId);
-            playNote(btn.freq);
+            playSimonNote(btn.freq);
 
             await new Promise(r => { safeTimeout(() => r(undefined), 400); });
             if (abortRef.current || sequenceIdRef.current !== mySeqId) return;
@@ -122,7 +85,7 @@ const SimonSaysGame = () => {
         if (sequenceIdRef.current !== mySeqId) return;
         setGameState('playing');
         setPlayerIndex(0);
-    }, [playNote, safeTimeout]);
+    }, [safeTimeout]);
 
     const nextRound = useCallback((currentSeq: number[]) => {
         const nextBtn = Math.floor(Math.random() * 4);
@@ -132,6 +95,7 @@ const SimonSaysGame = () => {
     }, [playSequence]);
 
     const initGame = useCallback(() => {
+        if (isGamePaused()) return;
         abortRef.current = true;
         clearAll();
         setScore(0);
@@ -161,10 +125,10 @@ const SimonSaysGame = () => {
     }, []);
 
     const handleButtonClick = (btnId: number) => {
-        if (gameState !== 'playing') return;
+        if (gameState !== 'playing' || isGamePaused()) return;
 
         const btn = BUTTONS[btnId];
-        playNote(btn.freq);
+        playSimonNote(btn.freq);
         setActiveButton(btnId);
 
         safeTimeout(() => setActiveButton(null), 200);

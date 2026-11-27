@@ -20,6 +20,7 @@ export const setMuted = (value: boolean) => {
     masterBus.gain.setTargetAtTime(value ? 0 : 0.72, audioCtx.currentTime, 0.015);
   }
   try { localStorage.setItem('oyuncak.muted', String(value)); } catch { /* ignore */ }
+  if (!value) getAudioCtx();
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('oyuncak:mute-changed'));
 };
 
@@ -95,6 +96,37 @@ const getAudioCtx = () => {
   return context;
 };
 
+const decodedSamples = new Map<string, Promise<AudioBuffer>>();
+
+export async function playGameSample(dataUrl: string, signal: AbortSignal): Promise<void> {
+  const context = getAudioCtx();
+  if (!context || !masterBus || signal.aborted) return;
+
+  let decoded = decodedSamples.get(dataUrl);
+  if (!decoded) {
+    const bytes = Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (char) => char.charCodeAt(0));
+    decoded = new Promise<AudioBuffer>((resolve, reject) => context.decodeAudioData(bytes.buffer, resolve, reject));
+    decodedSamples.set(dataUrl, decoded);
+  }
+
+  const buffer = await decoded.catch(() => {
+    decodedSamples.delete(dataUrl);
+    return null;
+  });
+  if (!buffer || _muted || isGamePaused() || signal.aborted || !masterBus) return;
+
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(masterBus);
+  const stop = () => source.stop();
+  signal.addEventListener('abort', stop, { once: true });
+  source.onended = () => {
+    signal.removeEventListener('abort', stop);
+    source.disconnect();
+  };
+  source.start();
+}
+
 interface ToneOptions {
   frequency: number;
   endFrequency?: number;
@@ -129,6 +161,14 @@ const playTone = (ctx: AudioContext, options: ToneOptions) => {
   envelope.connect(masterBus);
   oscillator.start(start);
   oscillator.stop(start + duration + 0.02);
+};
+
+/** The clear, distinct pitches used to show Simon's sequence. */
+export const playSimonNote = (frequency: number) => {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  playTone(ctx, { frequency, duration: 0.5, gain: 0.34, type: 'triangle' });
+  playTone(ctx, { frequency: frequency * 2, duration: 0.5, gain: 0.16, type: 'sine' });
 };
 
 const playNoise = (

@@ -6,7 +6,8 @@ import { build } from 'esbuild';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 
-const environment = await initializeTestEnvironment({ projectId:'demo-oyuncak', firestore:{ host:'127.0.0.1', port:8181, rules:await readFile('firestore.rules','utf8') } });
+const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8181').split(':');
+const environment = await initializeTestEnvironment({ projectId:'demo-oyuncak', firestore:{ host, port:Number(port), rules:await readFile('firestore.rules','utf8') } });
 await environment.clearFirestore();
 const storage = new Map();
 const savedGlobals = Object.fromEntries(['window','navigator','localStorage'].map(key => [key,Object.getOwnPropertyDescriptor(globalThis,key)]));
@@ -38,6 +39,25 @@ try {
   const deferred = await service.syncScore('math',34);
   assert.ok(deferred.retryAt > Date.now(),'rapid records are scheduled instead of rejected by the server');
   console.log('PASS first write, lower-score protection and rapid-record deferral');
+
+  await environment.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'scores', 'piano', 'leaderboard', 'integration-owner'), {
+      uid: 'integration-owner', gameId: 'piano', name: 'Anonim Oyuncu', score: 11,
+      date: '2026-09-08', updatedAt: Timestamp.fromMillis(Date.now() - 20_000),
+    });
+  });
+  const systemNow = Date.now;
+  try {
+    Date.now = () => systemNow() - 3_600_000;
+    assert.equal(await service.syncScore('piano', 12), true, 'a device clock behind the server still sends an eligible record');
+    Date.now = () => systemNow() + 3_600_000;
+    const early = await service.syncScore('piano', 13);
+    assert.ok(early.retryAt > Date.now() && early.retryAt - Date.now() <= 10_250,
+      'a device clock ahead of the server still gets a bounded retry');
+  } finally {
+    Date.now = systemNow;
+  }
+  console.log('PASS server rate limits with both slow and fast device clocks');
 
   service.saveHighScoreObj('math',51);
   await service.flushScoreSyncQueue();
@@ -107,7 +127,6 @@ try {
   const afterRename = (await getDoc(ref('counting'))).data();
   for (const key of ['uid','gameId','score','date']) assert.equal(afterRename[key],beforeRename[key],'renaming preserves score metadata');
   assert.equal((await getDoc(ref('runner'))).exists(),false,'renaming never creates a score');
-  assert.equal(await service.getNicknameFromExistingScores(),'Gece Oyuncusu');
   console.log('PASS nickname profile, leaderboard propagation and preserved score metadata');
 
   const legacy = {uid:'integration-owner',name:'Eski Oyuncu',score:123,date:'2025-01-01',updatedAt:Timestamp.fromMillis(0)};
@@ -145,8 +164,38 @@ try {
   });
   await service.updateNicknameInScores('Son Oyuncu');
   assert.equal((await getDoc(ref('runner'))).data().name,'Son Oyuncu','retry after a real failure updates the existing record');
-  service.setPlayerPreferences({shareScores:false});
   console.log('PASS nickname privacy, offline protection, actual permission rejection and recovery');
+
+  navigator.onLine = false;
+  storage.set('oyuncak.nickname', 'İlk Çevrimdışı');
+  service.enqueueNicknameSync('İlk Çevrimdışı');
+  storage.set('oyuncak.nickname', 'Son Çevrimdışı');
+  service.enqueueNicknameSync('Son Çevrimdışı');
+  assert.equal(JSON.parse(storage.get('oyuncak.nickname-sync-queue.v1')).name, 'Son Çevrimdışı',
+    'only the latest nickname stays queued across a reload');
+  assert.equal((await getDoc(profileRef)).data().name, 'Son Oyuncu');
+  navigator.onLine = true;
+  globalThis.window.dispatchEvent(new Event('online'));
+  await service.settleScoreSync();
+  assert.equal((await getDoc(profileRef)).data().name, 'Son Çevrimdışı');
+  assert.equal((await getDoc(ref('runner'))).data().name, 'Son Çevrimdışı');
+  assert.equal(storage.has('oyuncak.nickname-sync-queue.v1'), false);
+  console.log('PASS durable offline nickname coalescing and delivery on reconnection');
+
+  navigator.onLine = false;
+  storage.set('oyuncak.nickname', 'Silinecek Ad');
+  service.enqueueNicknameSync('Silinecek Ad');
+  service.setPlayerPreferences({ shareScores: false });
+  assert.equal(storage.has('oyuncak.nickname-sync-queue.v1'), false, 'revocation clears the durable rename');
+  navigator.onLine = true;
+  await service.settleScoreSync();
+  await service.deleteCloudScores();
+  service.setPlayerPreferences({ shareScores: true });
+  await service.flushScoreSyncQueue(true);
+  assert.equal((await getDoc(profileRef)).exists(), false, 'reconnection and re-enabling sharing do not replay a deleted nickname');
+  assert.equal((await getDoc(ref('runner'))).exists(), false);
+  service.setPlayerPreferences({shareScores:false});
+  console.log('PASS consent revocation discards queued nicknames before cloud deletion');
 } finally {
   timers.forEach(clearTimeout);
   // Disabling sharing also releases retry timers using the public preference flow.

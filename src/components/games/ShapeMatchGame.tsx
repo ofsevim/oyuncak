@@ -38,6 +38,7 @@ const ShapeMatchGame = () => {
 
     const [currentRound, setCurrentRound] = useState<RoundDefinition | null>(null);
     const [isCorrect, setIsCorrect] = useState(false);
+    const [isRoundLocked, setIsRoundLocked] = useState(false);
     const [selectedOption, setSelectedOption] = useState<string | null>(null);
     const [shakeId, setShakeId] = useState<string | null>(null);
 
@@ -48,16 +49,14 @@ const ShapeMatchGame = () => {
     const [showPraise, setShowPraise] = useState(false);
 
     const { safeTimeout, safeInterval, clearAll, clearSafeInterval } = useSafeTimeouts();
-    const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
     const sparkleIdRef = useRef(0);
     const scoreRef = useRef(0);
     // Synchronous mirrors to avoid stale closures and functional-updater side-effects
     const timeLeftRef = useRef<number>(15);
     const roundLeftRef = useRef<number>(15);
+    const roundLockedRef = useRef(false);
 
     useEffect(() => { setHighScore(getHighScore('shapematch')); }, []);
-    useEffect(() => { timeLeftRef.current = timeLeft; }, [timeLeft]);
-    useEffect(() => { roundLeftRef.current = roundLeft; }, [roundLeft]);
 
     const bgDots = useMemo(() => Array.from({ length: 30 }, (_, i) => ({
         id: i, x: Math.random() * 100, y: Math.random() * 100,
@@ -78,7 +77,7 @@ const ShapeMatchGame = () => {
 
     const generateNewRound = useCallback(() => {
         // Only use categories that have strong silhouettes (avoid abstract or text-heavy ones)
-        const validKeys = ['animals', 'vehicles', 'fruits', 'seaCreatures', 'insects', 'clothes', 'toys', 'instruments'];
+        const validKeys = ['animals', 'vehicles', 'fruits', 'seaCreatures', 'insects', 'clothes', 'toys', 'instruments'] as const;
 
         // Choose a random category for the target
         const targetCatKey = validKeys[Math.floor(Math.random() * validKeys.length)];
@@ -86,7 +85,7 @@ const ShapeMatchGame = () => {
         const targetEmoji = targetCatItems[Math.floor(Math.random() * targetCatItems.length)];
 
         // Gather wrong options (to make it tricky, we can pick some from the same category, some from others)
-        const allValidItems = validKeys.flatMap(k => CATEGORIES[k].items);
+        const allValidItems = [...new Set(validKeys.flatMap(k => CATEGORIES[k].items))];
         const potentialWrongOptions = allValidItems.filter(e => e !== targetEmoji);
 
         const optionCount = useHardMode ? 4 : 3;
@@ -95,6 +94,8 @@ const ShapeMatchGame = () => {
         const options = shuffleArray([targetEmoji, ...wrongOptions]);
 
         setCurrentRound({ targetEmoji, options });
+        roundLockedRef.current = false;
+        setIsRoundLocked(false);
         setIsCorrect(false);
         setSelectedOption(null);
         setShakeId(null);
@@ -116,6 +117,17 @@ const ShapeMatchGame = () => {
         else playLevelUpSound();
     }, []);
 
+    const queueNextRound = useCallback((delay: number) => {
+        roundLockedRef.current = true;
+        setIsRoundLocked(true);
+        safeTimeout(() => {
+            roundLeftRef.current -= 1;
+            setRoundLeft(roundLeftRef.current);
+            if (roundLeftRef.current === 0) finishGame();
+            else generateNewRound();
+        }, delay);
+    }, [finishGame, generateNewRound, safeTimeout]);
+
     const initGame = useCallback(() => {
         clearAll();
 
@@ -130,49 +142,35 @@ const ShapeMatchGame = () => {
 
     /* Timer — all side effects live outside the functional updater (React 18 Strict Mode safe) */
     useEffect(() => {
-        if (!useTimer || gameState !== 'playing' || !currentRound || isCorrect) {
+        if (!useTimer || gameState !== 'playing' || !currentRound || isRoundLocked) {
             return;
         }
 
         const intervalId = safeInterval(() => {
-            const tl = timeLeftRef.current;
-            if (tl <= 1) {
+            if (roundLockedRef.current) return;
+            timeLeftRef.current -= 1;
+            setTimeLeft(timeLeftRef.current);
+            if (timeLeftRef.current === 0) {
                 playErrorSound();
                 setStreak(0);
                 setShakeId('target');
-                const resetTime = useHardMode ? 10 : 15;
-                timeLeftRef.current = resetTime;
-                setTimeLeft(resetTime);
-
-                const rl = roundLeftRef.current;
-                if (rl <= 1) {
-                    roundLeftRef.current = 0;
-                    setRoundLeft(0);
-                    finishGame();
-                } else {
-                    roundLeftRef.current = rl - 1;
-                    setRoundLeft(rl - 1);
-                    safeTimeout(() => { generateNewRound(); }, 800);
-                }
-            } else {
-                timeLeftRef.current = tl - 1;
-                setTimeLeft(tl - 1);
+                queueNextRound(800);
             }
         }, 1000);
-        timerRef.current = intervalId;
         return () => clearSafeInterval(intervalId);
-    }, [useTimer, useHardMode, currentRound, isCorrect, gameState, finishGame, generateNewRound, safeInterval, safeTimeout, clearSafeInterval]);
+    }, [useTimer, currentRound, isRoundLocked, gameState, queueNextRound, safeInterval, clearSafeInterval]);
 
     const handleOptionSelect = (emoji: string, e: React.MouseEvent | React.TouchEvent) => {
-        if (isCorrect || gameState !== 'playing' || !currentRound) return;
+        if (roundLockedRef.current || gameState !== 'playing' || !currentRound) return;
 
         if (emoji === currentRound.targetEmoji) {
             // CORRECT
+            queueNextRound(1200);
             setIsCorrect(true); setSelectedOption(emoji);
             playPopSound(); playSuccessSound();
 
             const newStreak = streak + 1;
-            const bonus = useTimer ? Math.ceil(timeLeft / 2) : 0;
+            const bonus = useTimer ? Math.ceil(timeLeftRef.current / 2) : 0;
             const pts = 10 + bonus + (newStreak >= 3 ? Math.min(newStreak, 5) * 2 : 0);
             scoreRef.current += pts; setScore(scoreRef.current); setStreak(newStreak);
             if (newStreak >= 3) playComboSound(newStreak);
@@ -188,18 +186,6 @@ const ShapeMatchGame = () => {
             setShowPraise(true);
             fireConfetti({ particleCount: 40, spread: 60, origin: { y: 0.7 }, colors: ['#38bdf8', '#facc15'] });
 
-            safeTimeout(() => {
-                const rl = roundLeftRef.current;
-                if (rl <= 1) {
-                    roundLeftRef.current = 0;
-                    setRoundLeft(0);
-                    finishGame();
-                } else {
-                    roundLeftRef.current = rl - 1;
-                    setRoundLeft(rl - 1);
-                    generateNewRound();
-                }
-            }, 1200);
         } else {
             // WRONG
             playErrorSound(); setStreak(0);
@@ -239,7 +225,7 @@ const ShapeMatchGame = () => {
                         >🐶</motion.div>
                     </motion.div>
 
-                    <h2 className="text-4xl md:text-5xl font-black text-gradient" style={{ backgroundImage: 'linear-gradient(to right, #fb7185, #8b5cf6)' }}>Gölgeyi Bul</h2>
+                    <h2 className="text-4xl md:text-5xl font-black text-gradient" style={{ backgroundImage: 'linear-gradient(to right, #fb7185, #8b5cf6)' }}>Şekil Eşleştirme</h2>
                     <p className="text-muted-foreground text-sm text-center">Yukarıdaki siyah gölgenin gerçek sahibini aşağıdaki renkli şekillerden bul!</p>
 
                     {highScore > 0 && (
@@ -424,7 +410,8 @@ const ShapeMatchGame = () => {
                         return (
                             <motion.button
                                 key={opt}
-                                disabled={isCorrect}
+                                disabled={isRoundLocked}
+                                aria-label={opt}
                                 onClick={(e) => handleOptionSelect(opt, e)}
                                 initial={{ y: 20, opacity: 0, scale: 0.8 }}
                                 animate={{
@@ -453,7 +440,7 @@ const ShapeMatchGame = () => {
                                         initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                                     />
                                 )}
-                                <span className={`text-5xl sm:text-6xl drop-shadow-lg z-10 ${isCorrect && !isTarget ? 'opacity-30 grayscale' : ''}`}>
+                                <span aria-hidden="true" className={`text-5xl sm:text-6xl drop-shadow-lg z-10 ${isCorrect && !isTarget ? 'opacity-30 grayscale' : ''}`}>
                                     {opt}
                                 </span>
                             </motion.button>

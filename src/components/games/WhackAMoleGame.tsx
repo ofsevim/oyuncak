@@ -27,6 +27,7 @@ const MOLE_TYPES = [
 
 interface ActiveMole {
   id: number;
+  isPrimary: boolean;
   type: typeof MOLE_TYPES[0];
   state: 'rising' | 'up' | 'hit' | 'falling';
   hitTime?: number;
@@ -38,6 +39,7 @@ interface FloatingText {
 
 type AnimatedDurationStyle = React.CSSProperties & Record<'--duration', string>;
 
+const getComboMultiplier = (combo: number) => combo >= 10 ? 5 : combo >= 5 ? 2 : 1;
 
 /* ═══════════════════════════════════════════
    MAIN COMPONENT
@@ -113,6 +115,20 @@ const WhackAMoleGame = () => {
     }, ms);
   }, [hookTimeout]);
 
+  const removeMole = useCallback((hole: number, id: number) => {
+    if (activeHolesRef.current.get(hole)?.id !== id) return false;
+    updateHoles(moles => moles.delete(hole));
+    return true;
+  }, [updateHoles]);
+
+  const startFalling = useCallback((hole: number, id: number) => {
+    const existing = activeHolesRef.current.get(hole);
+    if (existing?.id !== id || (existing.state !== 'up' && existing.state !== 'rising')) return false;
+    updateHoles(moles => moles.set(hole, { ...existing, state: 'falling' }));
+    safeTimeout(() => removeMole(hole, id), 300);
+    return true;
+  }, [removeMole, safeTimeout, updateHoles]);
+
   const clearAllTimers = useCallback(() => {
     hookClearAll();
     // hookClearAll zaten tüm safeTimeout/hookTimeout ID'lerini temizler.
@@ -166,15 +182,15 @@ const WhackAMoleGame = () => {
     else if (rand < 0.48) type = MOLE_TYPES[1];  // tavşan
     else type = MOLE_TYPES[0];                    // hamster
 
-    const mole: ActiveMole = { id: moleIdRef.current++, type, state: 'rising' };
+    const mole: ActiveMole = { id: moleIdRef.current++, isPrimary: true, type, state: 'rising' };
     updateHoles(m => m.set(hole, mole));
 
     // Rising → up
     safeTimeout(() => {
-      updateHoles(m => {
-        const existing = m.get(hole);
-        if (existing && existing.state === 'rising') m.set(hole, { ...existing, state: 'up' });
-      });
+      const existing = activeHolesRef.current.get(hole);
+      if (existing?.id === mole.id && existing.state === 'rising') {
+        updateHoles(m => m.set(hole, { ...existing, state: 'up' }));
+      }
     }, 200);
 
     // Dynamic duration based on time and score
@@ -186,13 +202,7 @@ const WhackAMoleGame = () => {
     const duration = Math.max(500, 1600 - difficultyFactor * 950);
 
     moleRef.current = safeTimeout(() => {
-      updateHoles(m => {
-        const existing = m.get(hole);
-        if (existing && (existing.state === 'up' || existing.state === 'rising')) {
-          m.set(hole, { ...existing, state: 'falling' });
-          safeTimeout(() => updateHoles(mm => mm.delete(hole)), 300);
-        }
-      });
+      if (!startFalling(hole, mole.id)) return;
       // Combo break on miss
       if (comboTimerRef.current) {
         clearSafeTimeout(comboTimerRef.current);
@@ -205,7 +215,7 @@ const WhackAMoleGame = () => {
       const nextDelay = Math.random() * 250 + 100;
       moleRef.current = safeTimeout(() => spawnMoleRef.current(), nextDelay);
     }, duration);
-  }, [config, safeTimeout, updateHoles, clearSafeTimeout]);
+  }, [config, safeTimeout, updateHoles, clearSafeTimeout, startFalling]);
 
   useEffect(() => { spawnMoleRef.current = spawnMole; }, [spawnMole]);
 
@@ -223,23 +233,15 @@ const WhackAMoleGame = () => {
 
         const hole = available[Math.floor(Math.random() * available.length)];
         const type = MOLE_TYPES[Math.floor(Math.random() * 3)];
-        const mole: ActiveMole = { id: moleIdRef.current++, type, state: 'up' };
+        const mole: ActiveMole = { id: moleIdRef.current++, isPrimary: false, type, state: 'up' };
 
         updateHoles(m => m.set(hole, mole));
 
-        safeTimeout(() => {
-          updateHoles(m => {
-            const existing = m.get(hole);
-            if (existing && existing.state === 'up') {
-              m.set(hole, { ...existing, state: 'falling' });
-              safeTimeout(() => updateHoles(mm => mm.delete(hole)), 300);
-            }
-          });
-        }, 900);
+        safeTimeout(() => startFalling(hole, mole.id), 900);
       }
     }, 2200);
     return () => clearSafeInterval(id);
-  }, [gamePhase, config, safeTimeout, updateHoles, hookInterval, clearSafeInterval]);
+  }, [gamePhase, config, safeTimeout, updateHoles, hookInterval, clearSafeInterval, startFalling]);
 
   /* Start game loop */
   /* Initial spawn delay */
@@ -334,9 +336,7 @@ const WhackAMoleGame = () => {
       }
 
       // Combo multiplier
-      let multiplier = 1;
-      if (comboRef.current >= 10) multiplier = 5;
-      else if (comboRef.current >= 5) multiplier = 2;
+      const multiplier = getComboMultiplier(comboRef.current);
 
       const points = moleData.type.points * multiplier;
       scoreRef.current += points;
@@ -371,11 +371,14 @@ const WhackAMoleGame = () => {
     updateHoles(m => {
       m.set(index, { ...moleData, state: 'hit', hitTime: Date.now() });
     });
+    if (moleData.isPrimary && moleRef.current !== null) {
+      clearSafeTimeout(moleRef.current);
+      moleRef.current = null;
+    }
 
     // Remove after hit animation
     safeTimeout(() => {
-      updateHoles(m => m.delete(index));
-      if (moleRef.current) clearSafeTimeout(moleRef.current);
+      if (!removeMole(index, moleData.id) || !moleData.isPrimary) return;
       moleRef.current = safeTimeout(() => spawnMoleRef.current(), Math.random() * 120 + 60);
     }, 500);
   };
@@ -421,6 +424,8 @@ const WhackAMoleGame = () => {
   /* ═══════════════════════════════════════════
      GAME SCREEN — Professional quality
      ═══════════════════════════════════════════ */
+  const comboMultiplier = getComboMultiplier(combo);
+
   return (
     <motion.div
       ref={containerRef}
@@ -472,7 +477,7 @@ const WhackAMoleGame = () => {
           <AnimatePresence mode="wait">
             {combo >= 3 ? (
               <motion.div
-                key={`combo-${combo}`}
+                key={`combo-${comboMultiplier}`}
                 initial={{ scale: 0, rotate: -10 }}
                 animate={{ scale: 1, rotate: 0 }}
                 exit={{ scale: 0 }}
@@ -485,7 +490,7 @@ const WhackAMoleGame = () => {
                 }}
               >
                 <span className={`text-sm font-black ${combo >= 10 ? 'text-yellow-400' : combo >= 5 ? 'text-purple-400' : 'text-orange-400'}`}>
-                  🔥 x{combo >= 10 ? 5 : combo >= 5 ? 2 : combo}
+                  🔥 {comboMultiplier > 1 ? `x${comboMultiplier}` : `${combo} Seri`}
                 </span>
               </motion.div>
             ) : (

@@ -15,6 +15,8 @@ import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
 import { IS_MOBILE } from '@/utils/platform';
 import Leaderboard from '@/components/Leaderboard';
 import { planPhysicsFrame } from './runner/runnerTiming';
+import { createBricksForLevel, type Brick, type PowerUpType } from './brickBreakerLayout';
+import { moveBall } from './brickBreakerPhysics';
 
 function safeRoundRect(
   ctx: CanvasRenderingContext2D,
@@ -43,8 +45,6 @@ function safeRoundRect(
 type GamePhase = 'menu' | 'playing' | 'levelclear' | 'gameover';
 type Difficulty = 'easy' | 'normal' | 'hard';
 
-type PowerUpType = 'wide' | 'multiball' | 'shield' | 'laser' | 'fireball' | 'slow' | 'life';
-
 interface Ball {
   id: number;
   x: number;
@@ -53,22 +53,6 @@ interface Ball {
   vy: number;
   radius: number;
   trail: { x: number; y: number }[];
-}
-
-interface Brick {
-  id: number;
-  col: number;
-  row: number;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  type: 'normal' | 'reinforced' | 'tnt' | 'star';
-  hp: number;
-  maxHp: number;
-  color: string;
-  points: number;
-  powerUp?: PowerUpType;
 }
 
 interface FallingPowerUp {
@@ -111,32 +95,16 @@ interface FloatingText {
    ═══════════════════════════════════════════ */
 // Masaüstünde daha geniş oyun alanı: mobil/tablette dikey 400×500 kalır,
 // geniş ekranlarda (lg+) yatay 640×500 tahta ile satır başına daha fazla tuğla düşer.
-// Tahta genişliği sabit değil: pencere yeniden boyutlandığında refreshBoardMetrics
-// değerleri günceller, böylece daraltılmış masaüstü penceresinde tahta taşmaz.
 const DESKTOP_BOARD_W = 640;
 const MOBILE_BOARD_W = 400;
-const isDesktopWide = () =>
-  typeof window !== 'undefined' && !IS_MOBILE && window.innerWidth >= 1024;
-let CW = isDesktopWide() ? DESKTOP_BOARD_W : MOBILE_BOARD_W;
+const getBoardWidth = () =>
+  typeof window !== 'undefined' && !IS_MOBILE && window.innerWidth >= 1024 ? DESKTOP_BOARD_W : MOBILE_BOARD_W;
+const getPaddleWidth = (width: number, wide = false) => Math.round((wide ? 114 : 76) * width / MOBILE_BOARD_W);
 const CH = 500;
 const PADDLE_H = 13;
 const PADDLE_Y = 448;
-// Raket genişliği tahta ile aynı oranda ölçeklenir (400 taban)
-let BOARD_SCALE = CW / MOBILE_BOARD_W;
-let BASE_PADDLE_W = Math.round(76 * BOARD_SCALE);
-let WIDE_PADDLE_W = Math.round(114 * BOARD_SCALE);
 const BALL_BASE_RADIUS = 6.5;
 
-/** Tahta ölçülerini pencere genişliğine göre tazeler; genişlik değiştiyse true döner. */
-function refreshBoardMetrics(): boolean {
-  const next = isDesktopWide() ? DESKTOP_BOARD_W : MOBILE_BOARD_W;
-  if (next === CW) return false;
-  CW = next;
-  BOARD_SCALE = CW / MOBILE_BOARD_W;
-  BASE_PADDLE_W = Math.round(76 * BOARD_SCALE);
-  WIDE_PADDLE_W = Math.round(114 * BOARD_SCALE);
-  return true;
-}
 const MAX_PARTICLES = IS_MOBILE ? 80 : 140;
 const CANVAS_DPR_CAP = IS_MOBILE ? 1.5 : 2;
 
@@ -163,233 +131,6 @@ const pill: React.CSSProperties = {
 };
 
 /* ═══════════════════════════════════════════
-   LEVEL LAYOUT GENERATOR
-   ═══════════════════════════════════════════ */
-function createBricksForLevel(level: number): Brick[] {
-  const bricks: Brick[] = [];
-  const brickW = 42;
-  const brickH = 18;
-  const gapX = 5;
-  const gapY = 6;
-  const startY = 40;
-
-  // Sütun sayısı tahta genişliğine göre; kenar boşlukları simetrik hesaplanır
-  const cols = Math.floor((CW + gapX) / (brickW + gapX));
-  const rowWidth = cols * brickW + (cols - 1) * gapX;
-  const paddingX = (CW - rowWidth) / 2;
-  // Simetrik özellik konumları için merkez sütunları (8 sütunda 3 ve 4)
-  const centerL = Math.floor(cols / 2) - 1;
-  const centerR = Math.floor(cols / 2);
-
-  const rowColors = [
-    { color: '#f87171', points: 30 }, // Kırmızı
-    { color: '#fb923c', points: 25 }, // Turuncu
-    { color: '#facc15', points: 20 }, // Sarı
-    { color: '#4ade80', points: 15 }, // Yeşil
-    { color: '#38bdf8', points: 15 }, // Camgöbeği
-    { color: '#c084fc', points: 10 }, // Mor
-    { color: '#f472b6', points: 10 }, // Pembe
-  ];
-
-  let brickIdCounter = 1;
-
-  // Level 1: Gökkuşağı Duvarı (6 sıra)
-  if (level === 1) {
-    const totalRows = 5;
-    for (let r = 0; r < totalRows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const x = paddingX + c * (brickW + gapX);
-        const y = startY + r * (brickH + gapY);
-        let type: Brick['type'] = 'normal';
-        let powerUp: PowerUpType | undefined;
-
-        // Belli noktalara ödül ve yıldız tuğlası
-        if ((r === 1 && (c === centerL - 1 || c === centerR + 1)) || (r === 3 && c === centerL)) {
-          type = 'star';
-          powerUp = c % 2 === 0 ? 'wide' : 'multiball';
-        }
-
-        bricks.push({
-          id: brickIdCounter++,
-          col: c,
-          row: r,
-          x,
-          y,
-          w: brickW,
-          h: brickH,
-          type,
-          hp: 1,
-          maxHp: 1,
-          color: type === 'star' ? '#facc15' : rowColors[r % rowColors.length].color,
-          points: rowColors[r % rowColors.length].points,
-          powerUp,
-        });
-      }
-    }
-    return bricks;
-  }
-
-  // Level 2: Piramit ve Zırhlı Bloklar
-  if (level === 2) {
-    const totalRows = 6;
-    for (let r = 0; r < totalRows; r++) {
-      const minCol = Math.max(0, centerL - r);
-      const maxCol = Math.min(cols - 1, centerR + r);
-      for (let c = minCol; c <= maxCol; c++) {
-        const x = paddingX + c * (brickW + gapX);
-        const y = startY + r * (brickH + gapY);
-        let type: Brick['type'] = 'normal';
-        let hp = 1;
-        let powerUp: PowerUpType | undefined;
-
-        if (r === 2 && (c === centerL || c === centerR)) {
-          type = 'tnt';
-        } else if (r === 4 && (c === centerL - 2 || c === centerR + 2)) {
-          type = 'reinforced';
-          hp = 2;
-        } else if (r === 0 && (c === centerL || c === centerR)) {
-          type = 'star';
-          powerUp = 'fireball';
-        } else if (r === 3 && (c === centerL - 1 || c === centerR + 1)) {
-          powerUp = Math.random() < 0.5 ? 'laser' : 'shield';
-        }
-
-        bricks.push({
-          id: brickIdCounter++,
-          col: c,
-          row: r,
-          x,
-          y,
-          w: brickW,
-          h: brickH,
-          type,
-          hp,
-          maxHp: hp,
-          color:
-            type === 'tnt'
-              ? '#ef4444'
-              : type === 'reinforced'
-              ? '#94a3b8'
-              : type === 'star'
-              ? '#facc15'
-              : rowColors[r % rowColors.length].color,
-          points: type === 'reinforced' ? 40 : rowColors[r % rowColors.length].points,
-          powerUp,
-        });
-      }
-    }
-    return bricks;
-  }
-
-  // Level 3: Kale Kuleleri ve TNT Koridorları
-  if (level === 3) {
-    const totalRows = 7;
-    for (let r = 0; r < totalRows; r++) {
-      for (let c = 0; c < cols; c++) {
-        // Boşluklu kule yapısı
-        if (r > 1 && r < 5 && (c === centerL - 1 || c === centerR + 1)) continue;
-
-        const x = paddingX + c * (brickW + gapX);
-        const y = startY + r * (brickH + gapY);
-        let type: Brick['type'] = 'normal';
-        let hp = 1;
-        let powerUp: PowerUpType | undefined;
-
-        if (r === 3 && (c === centerL || c === centerR)) {
-          type = 'tnt';
-        } else if ((c === 0 || c === cols - 1) && r % 2 === 1) {
-          type = 'reinforced';
-          hp = 2;
-        } else if (r === 1 && (c === centerL - 2 || c === centerR + 2)) {
-          type = 'star';
-          powerUp = 'multiball';
-        } else if (Math.random() < 0.25) {
-          const powerChoices: PowerUpType[] = ['wide', 'laser', 'shield', 'slow', 'life'];
-          powerUp = powerChoices[Math.floor(Math.random() * powerChoices.length)];
-        }
-
-        bricks.push({
-          id: brickIdCounter++,
-          col: c,
-          row: r,
-          x,
-          y,
-          w: brickW,
-          h: brickH,
-          type,
-          hp,
-          maxHp: hp,
-          color:
-            type === 'tnt'
-              ? '#ef4444'
-              : type === 'reinforced'
-              ? '#94a3b8'
-              : type === 'star'
-              ? '#facc15'
-              : rowColors[r % rowColors.length].color,
-          points: type === 'reinforced' ? 45 : rowColors[r % rowColors.length].points,
-          powerUp,
-        });
-      }
-    }
-    return bricks;
-  }
-
-  // Level 4+: Galaksi Elması / İleri Seviyeler
-  const totalRows = Math.min(8, 5 + (level % 4));
-  for (let r = 0; r < totalRows; r++) {
-    for (let c = 0; c < cols; c++) {
-      // Çapraz dama / desen
-      if ((r + c + level) % 5 === 0 && r > 1) continue;
-
-      const x = paddingX + c * (brickW + gapX);
-      const y = startY + r * (brickH + gapY);
-      let type: Brick['type'] = 'normal';
-      let hp = 1;
-      let powerUp: PowerUpType | undefined;
-
-      if ((r === 1 || r === totalRows - 2) && (c === centerL - 1 || c === centerR + 1)) {
-        type = 'tnt';
-      } else if (r % 2 === 0 && (c === 0 || c === cols - 1 || c === centerL || c === centerR)) {
-        type = 'reinforced';
-        hp = 2;
-      } else if ((r === 0 || r === 2) && (c === centerL - 2 || c === centerR + 2)) {
-        type = 'star';
-        powerUp = Math.random() < 0.5 ? 'multiball' : 'fireball';
-      } else if (Math.random() < 0.3) {
-        const pool: PowerUpType[] = ['wide', 'shield', 'laser', 'slow', 'life'];
-        powerUp = pool[Math.floor(Math.random() * pool.length)];
-      }
-
-      bricks.push({
-        id: brickIdCounter++,
-        col: c,
-        row: r,
-        x,
-        y,
-        w: brickW,
-        h: brickH,
-        type,
-        hp,
-        maxHp: hp,
-        color:
-          type === 'tnt'
-            ? '#ef4444'
-            : type === 'reinforced'
-            ? '#94a3b8'
-            : type === 'star'
-            ? '#facc15'
-            : rowColors[r % rowColors.length].color,
-        points: type === 'reinforced' ? 50 : rowColors[r % rowColors.length].points,
-        powerUp,
-      });
-    }
-  }
-
-  return bricks;
-}
-
-/* ═══════════════════════════════════════════
    MAIN COMPONENT
    ═══════════════════════════════════════════ */
 const BrickBreakerGame = () => {
@@ -401,8 +142,8 @@ const BrickBreakerGame = () => {
   const [lives, setLives] = useState(3);
   const [level, setLevel] = useState(1);
   const [canvasScale, setCanvasScale] = useState(1);
-  // Tahta genişliği yeniden boyutlandırmada değişebilir; render&apos;ı tetiklemek için state.
-  const [boardWidth, setBoardWidth] = useState(CW);
+  const [boardWidth, setBoardWidth] = useState(getBoardWidth);
+  const boardWidthRef = useRef(boardWidth);
   const [activePowerUpName, setActivePowerUpName] = useState<string | null>(null);
   const scoreRef = useRef(0);
   const livesRef = useRef(3);
@@ -418,11 +159,11 @@ const BrickBreakerGame = () => {
 
   // Oyun Durumu Değişkenleri (Ref ile 60 FPS senkronizasyonu)
   const paddleRef = useRef({
-    x: CW / 2,
+    x: boardWidth / 2,
     y: PADDLE_Y,
-    w: BASE_PADDLE_W,
+    w: getPaddleWidth(boardWidth),
     h: PADDLE_H,
-    targetX: CW / 2,
+    targetX: boardWidth / 2,
     isWide: false,
     wideTimer: 0,
     hasLaser: false,
@@ -441,7 +182,6 @@ const BrickBreakerGame = () => {
   const hasShieldRef = useRef(false); // Zemin kalkanı devrede mi?
   const isFireballRef = useRef(false); // Ateş topu modu
   const fireballTimerRef = useRef(0);
-  const isSlowRef = useRef(false); // Yavaşlatıcı modu
   const slowTimerRef = useRef(0);
   const comboRef = useRef(0); // Peş peşe tuğla kırma serisi
   const screenShakeRef = useRef(0);
@@ -461,18 +201,20 @@ const BrickBreakerGame = () => {
   // Tuval boyutunu ekrana göre ölçeklendir
   useEffect(() => {
     const updateScale = () => {
-      const prevCW = CW;
+      const previousWidth = boardWidthRef.current;
+      const width = getBoardWidth();
       // Tahta genişliği değiştiyse (masaüstü <-> mobil eşiği) ölçüleri tazele
-      if (refreshBoardMetrics()) {
-        const ratio = CW / prevCW;
-        const paddleWidth = paddleRef.current.isWide ? WIDE_PADDLE_W : BASE_PADDLE_W;
+      if (width !== previousWidth) {
+        boardWidthRef.current = width;
+        const ratio = width / previousWidth;
+        const paddleWidth = getPaddleWidth(width, paddleRef.current.isWide);
         const halfPaddle = paddleWidth / 2;
         paddleRef.current.w = paddleWidth;
-        paddleRef.current.x = Math.max(halfPaddle, Math.min(CW - halfPaddle, paddleRef.current.x * ratio));
-        paddleRef.current.targetX = Math.max(halfPaddle, Math.min(CW - halfPaddle, paddleRef.current.targetX * ratio));
+        paddleRef.current.x = Math.max(halfPaddle, Math.min(width - halfPaddle, paddleRef.current.x * ratio));
+        paddleRef.current.targetX = Math.max(halfPaddle, Math.min(width - halfPaddle, paddleRef.current.targetX * ratio));
         ballsRef.current = ballsRef.current.map((ball) => ({
           ...ball,
-          x: Math.max(ball.radius, Math.min(CW - ball.radius, ball.x * ratio)),
+          x: Math.max(ball.radius, Math.min(width - ball.radius, ball.x * ratio)),
         }));
         bricksRef.current = bricksRef.current.map((brick) => ({
           ...brick,
@@ -481,22 +223,22 @@ const BrickBreakerGame = () => {
         }));
         powerUpsRef.current = powerUpsRef.current.map((powerUp) => ({
           ...powerUp,
-          x: Math.max(12, Math.min(CW - 12, powerUp.x * ratio)),
+          x: Math.max(12, Math.min(width - 12, powerUp.x * ratio)),
         }));
         lasersRef.current = lasersRef.current.map((laser) => ({
           ...laser,
-          x: Math.max(2, Math.min(CW - 2, laser.x * ratio)),
+          x: Math.max(2, Math.min(width - 2, laser.x * ratio)),
         }));
-        setBoardWidth(CW);
+        setBoardWidth(width);
       }
       // lg ve üzeri genişliklerde yan panel (~224px) + boşluk için yer ayır
-      const asideSpace = window.innerWidth >= 1024 && CW > 400 ? 244 : 0;
-      const maxW = Math.min(window.innerWidth - 32 - asideSpace, CW);
+      const asideSpace = window.innerWidth >= 1024 && width > MOBILE_BOARD_W ? 244 : 0;
+      const maxW = Math.min(window.innerWidth - 32 - asideSpace, width);
       const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
       const headerSpace = window.innerWidth < 768 ? 130 : 160;
       const controlsSpace = isTouch ? 130 : 90;
       const maxH = Math.max(300, window.innerHeight - headerSpace - controlsSpace);
-      const scale = Math.min(1, maxW / CW, maxH / CH);
+      const scale = Math.min(1, maxW / width, maxH / CH);
       setCanvasScale(scale);
     };
     updateScale();
@@ -608,20 +350,21 @@ const BrickBreakerGame = () => {
   // Seviye Hazırla
   const initLevel = useCallback(
     (lvl: number) => {
+      const width = boardWidthRef.current;
       physicsTiming.current = { timestamp: null, accumulator: 0 };
-      paddleRef.current.x = CW / 2;
-      paddleRef.current.targetX = CW / 2;
-      paddleRef.current.w = BASE_PADDLE_W;
+      paddleRef.current.x = width / 2;
+      paddleRef.current.targetX = width / 2;
+      paddleRef.current.w = getPaddleWidth(width);
       paddleRef.current.isWide = false;
       paddleRef.current.hasLaser = false;
 
       ballStuckRef.current = true;
       comboRef.current = 0;
       isFireballRef.current = false;
-      isSlowRef.current = false;
+      slowTimerRef.current = 0;
 
-      ballsRef.current = [createBall(CW / 2, PADDLE_Y - BALL_BASE_RADIUS - 2)];
-      bricksRef.current = createBricksForLevel(lvl);
+      ballsRef.current = [createBall(width / 2, PADDLE_Y - BALL_BASE_RADIUS - 2)];
+      bricksRef.current = createBricksForLevel(lvl, width);
       powerUpsRef.current = [];
       lasersRef.current = [];
       particlesRef.current = [];
@@ -654,7 +397,7 @@ const BrickBreakerGame = () => {
     // Seviye bonusu
     const levelBonus = 200 * level;
     addScore(levelBonus);
-    addFloatingText(`SEVİYE TAMAMLANDI! +${levelBonus}`, CW / 2, CH / 2, '#4ade80');
+    addFloatingText(`SEVİYE TAMAMLANDI! +${levelBonus}`, boardWidthRef.current / 2, CH / 2, '#4ade80');
 
     safeTimeout(() => {
       const nextLvl = level + 1;
@@ -690,11 +433,11 @@ const BrickBreakerGame = () => {
       switch (type) {
         case 'wide':
           paddleRef.current.isWide = true;
-          paddleRef.current.w = WIDE_PADDLE_W;
+          paddleRef.current.w = getPaddleWidth(boardWidthRef.current, true);
           paddleRef.current.wideTimer = cfg.duration * 60;
           break;
         case 'multiball': {
-          const mainBall = ballsRef.current[0] || { x: CW / 2, y: CH / 2, vx: 3, vy: -5 };
+          const mainBall = ballsRef.current[0] || { x: boardWidthRef.current / 2, y: CH / 2, vx: 3, vy: -5 };
           const baseSpeed = Math.sqrt(mainBall.vx * mainBall.vx + mainBall.vy * mainBall.vy) || 6;
           // İki ekstra top ekle (farklı açılarla)
           const angle1 = Math.atan2(mainBall.vy, mainBall.vx) - 0.45;
@@ -717,13 +460,7 @@ const BrickBreakerGame = () => {
           fireballTimerRef.current = cfg.duration * 60;
           break;
         case 'slow':
-          isSlowRef.current = true;
           slowTimerRef.current = cfg.duration * 60;
-          // Mevcut topları yavaşlat
-          ballsRef.current.forEach((b) => {
-            b.vx *= 0.7;
-            b.vy *= 0.7;
-          });
           break;
         case 'life':
           livesRef.current = Math.min(5, livesRef.current + 1);
@@ -798,6 +535,7 @@ const BrickBreakerGame = () => {
       if (!ctx) return;
 
       const p = paddleRef.current;
+      const width = boardWidthRef.current;
       const timing = physicsTiming.current;
       const plan = planPhysicsFrame(timing.timestamp === null ? 0 : timestamp - timing.timestamp, timing.accumulator);
       timing.timestamp = timestamp;
@@ -819,7 +557,7 @@ const BrickBreakerGame = () => {
 
       // Sınırlandırma
       const halfW = p.w / 2;
-      p.targetX = Math.max(halfW, Math.min(CW - halfW, p.targetX));
+      p.targetX = Math.max(halfW, Math.min(width - halfW, p.targetX));
       // Yumuşak takip (lerp)
       p.x += (p.targetX - p.x) * 0.35;
 
@@ -828,7 +566,7 @@ const BrickBreakerGame = () => {
         p.wideTimer--;
         if (p.wideTimer <= 0) {
           p.isWide = false;
-          p.w = BASE_PADDLE_W;
+          p.w = getPaddleWidth(width);
         }
       }
 
@@ -841,12 +579,8 @@ const BrickBreakerGame = () => {
       }
 
       // Yavaşlatıcı süresi
-      if (isSlowRef.current) {
-        slowTimerRef.current--;
-        if (slowTimerRef.current <= 0) {
-          isSlowRef.current = false;
-        }
-      }
+      const slowActive = slowTimerRef.current > 0;
+      if (slowActive) slowTimerRef.current -= 1;
 
       // Lazer atışı
       if (p.hasLaser) {
@@ -923,8 +657,7 @@ const BrickBreakerGame = () => {
           if (ball.trail.length > 6) ball.trail.shift();
 
           // Konumu güncelle
-          ball.x += ball.vx;
-          ball.y += ball.vy;
+          moveBall(ball, slowActive);
 
           // Yan duvar çarpışmaları
           if (ball.x - ball.radius <= 0) {
@@ -932,8 +665,8 @@ const BrickBreakerGame = () => {
             ball.vx = Math.abs(ball.vx);
             playPopSound();
             spawnParticles(ball.x, ball.y, '#38bdf8', 3);
-          } else if (ball.x + ball.radius >= CW) {
-            ball.x = CW - ball.radius;
+          } else if (ball.x + ball.radius >= width) {
+            ball.x = width - ball.radius;
             ball.vx = -Math.abs(ball.vx);
             playPopSound();
             spawnParticles(ball.x, ball.y, '#38bdf8', 3);
@@ -1049,7 +782,7 @@ const BrickBreakerGame = () => {
               ball.vy = -Math.abs(ball.vy);
               screenShakeRef.current = 8;
               playSuccessSound();
-              addFloatingText('KALKAN KORUDU!', CW / 2, CH - 50, '#10b981');
+              addFloatingText('KALKAN KORUDU!', width / 2, CH - 50, '#10b981');
               spawnParticles(ball.x, CH - 15, '#10b981', 20);
             } else {
               // Topu sil
@@ -1143,12 +876,12 @@ const BrickBreakerGame = () => {
       bgGrad.addColorStop(0.5, '#11172e');
       bgGrad.addColorStop(1, '#090c18');
       ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, CW, CH);
+      ctx.fillRect(0, 0, width, CH);
 
       // B) İnce Arka Plan Izgarası
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
       ctx.lineWidth = 1;
-      for (let gx = 0; gx < CW; gx += 32) {
+      for (let gx = 0; gx < width; gx += 32) {
         ctx.beginPath();
         ctx.moveTo(gx, 0);
         ctx.lineTo(gx, CH);
@@ -1157,7 +890,7 @@ const BrickBreakerGame = () => {
       for (let gy = 0; gy < CH; gy += 32) {
         ctx.beginPath();
         ctx.moveTo(0, gy);
-        ctx.lineTo(CW, gy);
+        ctx.lineTo(width, gy);
         ctx.stroke();
       }
 
@@ -1170,7 +903,7 @@ const BrickBreakerGame = () => {
         ctx.shadowBlur = 14;
         ctx.beginPath();
         ctx.moveTo(0, CH - 6);
-        ctx.lineTo(CW, CH - 6);
+        ctx.lineTo(width, CH - 6);
         ctx.stroke();
         ctx.restore();
       }
@@ -1343,7 +1076,7 @@ const BrickBreakerGame = () => {
         ctx.fillStyle = '#ffffff';
         ctx.font = 'bold 12px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('FIRLATMAK İÇİN DOKUN YA DA BOŞLUĞA BAS', CW / 2, PADDLE_Y - 32);
+        ctx.fillText('FIRLATMAK İÇİN DOKUN YA DA BOŞLUĞA BAS', width / 2, PADDLE_Y - 32);
         ctx.restore();
       }
 
@@ -1466,7 +1199,7 @@ const BrickBreakerGame = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const scale = CW / rect.width;
+    const scale = boardWidthRef.current / rect.width;
     const canvasX = (e.clientX - rect.left) * scale;
     touchXRef.current = canvasX;
     paddleRef.current.targetX = canvasX;
@@ -1705,7 +1438,7 @@ const BrickBreakerGame = () => {
       </div>
 
       {/* Mobil Dokunmatik Düğmeler (Kullanıcılar için alternatif butonlar) */}
-      <div className="flex items-center justify-between gap-3 w-full px-2 max-w-sm md:hidden">
+      <div className="touch-controls-flex flex items-center justify-between gap-3 w-full px-2 max-w-sm md:hidden">
         <button
           type="button"
           aria-label="Raketi Sola Kaydır"

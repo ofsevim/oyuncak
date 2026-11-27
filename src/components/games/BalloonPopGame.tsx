@@ -62,21 +62,15 @@ const BalloonPopGame = () => {
   const bestComboRef = useRef(0);
   const balloonIdRef = useRef(0);
   const roundPopsRef = useRef(0);
+  const timeLeftRef = useRef(0);
   const gamePhaseRef = useRef<GamePhase>(gamePhase);
   const isFrozenRef = useRef(false);
   const isDoubleRef = useRef(false);
   const targetColorRef = useRef<ColorDef>(BALLOON_COLORS[0]);
   const poppedRef = useRef<Set<string>>(new Set());
-  const { safeTimeout: hookTimeout, safeInterval: hookInterval, clearSafeInterval: hookClearInterval, clearAll: hookClearAll } = useSafeTimeouts();
+  const powerUpTimers = useRef<Partial<Record<'freeze' | 'double', ReturnType<typeof setTimeout>>>>({});
+  const { safeTimeout: hookTimeout, safeInterval: hookInterval, clearSafeTimeout, clearSafeInterval: hookClearInterval, clearAll: hookClearAll } = useSafeTimeouts();
   const containerRef = useRef<HTMLDivElement>(null);
-
-  /* ─── Ref senkronizasyonu ─── */
-  useEffect(() => {
-    gamePhaseRef.current = gamePhase;
-    isFrozenRef.current = isFrozen;
-    isDoubleRef.current = isDouble;
-    targetColorRef.current = targetColor;
-  }, [gamePhase, isFrozen, isDouble, targetColor]);
 
   /* ─── İlk yükleme: rekor ─── */
   useEffect(() => {
@@ -105,6 +99,7 @@ const BalloonPopGame = () => {
 
   const clearAllTimers = useCallback(() => {
     hookClearAll();
+    powerUpTimers.current = {};
   }, [hookClearAll]);
 
   /* ═══════ Balon Oluşturma ═══════ */
@@ -145,18 +140,13 @@ const BalloonPopGame = () => {
     const nextColor =
       remaining[Math.floor(Math.random() * remaining.length)];
 
+    targetColorRef.current = nextColor;
     setTargetColor(nextColor);
     roundPopsRef.current = 0;
     setRoundPops(0);
 
-    setBalloons((prev) => {
-      // Mevcut tüm balonları koru, sadece yenilerini ekle!
-      // Böylece ekran "sıfırlanmış" gibi görünmez.
-      const fresh = Array.from({ length: 6 }, () =>
-        createBalloon(nextColor, Math.random() * 1.5),
-      );
-      return [...prev, ...fresh];
-    });
+    const fresh = Array.from({ length: 6 }, () => createBalloon(nextColor, Math.random() * 1.5));
+    setBalloons((prev) => [...prev, ...fresh]);
     setRound((r) => r + 1);
   }, [createBalloon]);
 
@@ -170,11 +160,14 @@ const BalloonPopGame = () => {
     bestComboRef.current = 0;
     balloonIdRef.current = 0;
     roundPopsRef.current = 0;
+    timeLeftRef.current = DIFFICULTIES[difficulty].time;
+    isFrozenRef.current = false;
+    isDoubleRef.current = false;
 
     setScore(0);
     setCombo(0);
     setBestCombo(0);
-    setTimeLeft(DIFFICULTIES[difficulty].time);
+    setTimeLeft(timeLeftRef.current);
     setRound(1);
     setRoundPops(0);
     setIsNewRecord(false);
@@ -183,6 +176,7 @@ const BalloonPopGame = () => {
 
     const nextColor =
       BALLOON_COLORS[Math.floor(Math.random() * BALLOON_COLORS.length)];
+    targetColorRef.current = nextColor;
     setTargetColor(nextColor);
 
     const initialBalloons = Array.from({ length: 6 }, (_, i) => {
@@ -191,6 +185,7 @@ const BalloonPopGame = () => {
       return createBalloon(c, 0);
     });
     setBalloons(initialBalloons);
+    gamePhaseRef.current = 'playing';
     setGamePhase('playing');
   }, [createBalloon, difficulty, clearAllTimers]);
 
@@ -201,13 +196,12 @@ const BalloonPopGame = () => {
     if (gamePhase !== 'playing') return;
     const id = safeInterval(() => {
       if (isFrozenRef.current) return;
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          setGamePhase('ended');
-          return 0;
-        }
-        return prev - 1;
-      });
+      timeLeftRef.current -= 1;
+      setTimeLeft(timeLeftRef.current);
+      if (timeLeftRef.current === 0) {
+        gamePhaseRef.current = 'ended';
+        setGamePhase('ended');
+      }
     }, 1000);
     return () => hookClearInterval(id);
   }, [gamePhase, safeInterval, hookClearInterval]);
@@ -298,27 +292,28 @@ const BalloonPopGame = () => {
       };
 
       const removeBalloon = () => {
-        poppedRef.current.delete(balloon.id);
         setBalloons((prev) => prev.filter((b) => b.id !== balloon.id));
       };
 
       /* ── Özel balonlar ── */
-      if (balloon.special === 'freeze') {
+      if (balloon.special === 'freeze' || balloon.special === 'double') {
+        const type = balloon.special;
+        const isFreeze = type === 'freeze';
+        const activeRef = isFreeze ? isFrozenRef : isDoubleRef;
+        const setActive = isFreeze ? setIsFrozen : setIsDouble;
+        const previousTimer = powerUpTimers.current[type];
+        if (previousTimer !== undefined) clearSafeTimeout(previousTimer);
         poppedRef.current.add(balloon.id);
         playSuccessSound();
-        setIsFrozen(true);
+        activeRef.current = true;
+        setActive(true);
         removeBalloon();
-        safeTimeout(() => setIsFrozen(false), 3000);
-        showEffect('#67e8f9', 0);
-        return;
-      }
-      if (balloon.special === 'double') {
-        poppedRef.current.add(balloon.id);
-        playSuccessSound();
-        setIsDouble(true);
-        removeBalloon();
-        safeTimeout(() => setIsDouble(false), 5000);
-        showEffect('#fbbf24', 0);
+        powerUpTimers.current[type] = safeTimeout(() => {
+          delete powerUpTimers.current[type];
+          activeRef.current = false;
+          setActive(false);
+        }, isFreeze ? 3000 : 5000);
+        showEffect(SPECIAL_COLORS[type].value, 0);
         return;
       }
       if (balloon.special === 'bomb') {
@@ -358,10 +353,11 @@ const BalloonPopGame = () => {
         showEffect(balloon.color.value, points);
 
         /* Tur geçişi — pop sayısına göre, puana değil */
+        if (roundPopsRef.current >= config.popsPerRound) return;
         roundPopsRef.current += 1;
         setRoundPops(roundPopsRef.current);
 
-        if (roundPopsRef.current >= config.popsPerRound) {
+        if (roundPopsRef.current === config.popsPerRound) {
           playSuccessSound();
           fireConfetti({
             particleCount: 50,
@@ -377,7 +373,7 @@ const BalloonPopGame = () => {
         setCombo(0);
       }
     },
-    [safeTimeout, hookTimeout, startNewRound, config.popsPerRound],
+    [safeTimeout, hookTimeout, clearSafeTimeout, startNewRound, config.popsPerRound],
   );
 
   /* ═══════════════════ RENDER ═══════════════════ */
@@ -658,7 +654,6 @@ const BalloonPopGame = () => {
           key={balloon.id}
           onAnimationEnd={(e) => {
             if (e.animationName === 'balloon-rise') {
-              poppedRef.current.delete(balloon.id);
               setBalloons((prev) => prev.filter((b) => b.id !== balloon.id));
             }
           }}

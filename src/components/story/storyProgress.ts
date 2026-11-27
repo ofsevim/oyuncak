@@ -16,6 +16,11 @@ export function nextStoryPage(pages: readonly StoryPage[], index: number): numbe
   return Number.isInteger(next) && next >= 0 && next < pages.length ? next : null;
 }
 
+export function isStoryEnd(pages: readonly StoryPage[], index: number): boolean {
+  const page = pages[index];
+  return Boolean(page && !page.choices?.length && nextStoryPage(pages, index) === null);
+}
+
 function targets(pages: readonly StoryPage[], index: number): number[] {
   const choices = pages[index]?.choices;
   if (choices?.length) return choices.map(choice => choice.nextPageIndex);

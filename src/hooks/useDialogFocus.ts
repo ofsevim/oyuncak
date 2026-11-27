@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 
 /** Keyboard focus stays in a modal and returns to its trigger when it closes. */
-export function useDialogFocus(onClose: () => void) {
+export function useDialogFocus(onClose: () => void, active = true) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
+    if (!active) return;
     const previous = document.activeElement;
     const dialog = ref.current;
     const getControls = () => Array.from(dialog?.querySelectorAll<HTMLElement>(
@@ -27,6 +28,6 @@ export function useDialogFocus(onClose: () => void) {
     };
     dialog?.addEventListener('keydown', onKey);
     return () => { dialog?.removeEventListener('keydown', onKey); if (previous instanceof HTMLElement) previous.focus(); };
-  }, []);
+  }, [active]);
   return ref;
 }

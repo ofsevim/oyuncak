@@ -6,6 +6,7 @@ import { playSuccessSound, playErrorSound, playComboSound, playNewRecordSound } 
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
+import { GAME_ACTIVITY_EVENT, isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import Leaderboard from '@/components/Leaderboard';
 
 /* ═══════════════════════════════════════════
@@ -97,7 +98,7 @@ const SnakeGame = () => {
 
   const cfg = DIFFS[diff];
   const requestTurn = useCallback((next: Dir) => {
-    if (gameState !== 'playing') return;
+    if (gameState !== 'playing' || isGamePaused()) return;
     inputQueueRef.current = queueSnakeTurn(inputQueueRef.current, dirRef.current, next);
   }, [gameState]);
 
@@ -268,7 +269,7 @@ const SnakeGame = () => {
   /* ── Keyboard ── */
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (gameState !== 'playing') return;
+      if (gameState !== 'playing' || shouldIgnoreGameKey(e)) return;
 
       const map: Record<string, [Dir, Dir]> = {
         ArrowUp: ['UP', 'DOWN'], w: ['UP', 'DOWN'], ArrowDown: ['DOWN', 'UP'], s: ['DOWN', 'UP'],
@@ -292,16 +293,19 @@ const SnakeGame = () => {
     if (!board) return;
 
     const handleTouchStart = (e: TouchEvent) => {
+      if (!e.touches?.length || gameState !== 'playing' || isGamePaused()) return;
       if (e.cancelable) e.preventDefault();
-      if (!e.touches || !e.touches.length) return;
       touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
+      const origin = touchStart.current;
+      touchStart.current = null;
+      const touch = e.changedTouches?.[0];
+      if (!touch || !origin || gameState !== 'playing' || isGamePaused()) return;
       if (e.cancelable) e.preventDefault();
-      if (!e.changedTouches || !e.changedTouches.length || !touchStart.current || gameState !== 'playing') return;
-      const dx = e.changedTouches[0].clientX - touchStart.current.x;
-      const dy = e.changedTouches[0].clientY - touchStart.current.y;
+      const dx = touch.clientX - origin.x;
+      const dy = touch.clientY - origin.y;
 
       if (Math.abs(dx) > Math.abs(dy)) {
         if (dx > 20) requestTurn('RIGHT');
@@ -310,15 +314,20 @@ const SnakeGame = () => {
         if (dy > 20) requestTurn('DOWN');
         if (dy < -20) requestTurn('UP');
       }
-      touchStart.current = null;
     };
 
+    const clearTouch = () => { touchStart.current = null; };
     board.addEventListener('touchstart', handleTouchStart, { passive: false });
     board.addEventListener('touchend', handleTouchEnd, { passive: false });
+    board.addEventListener('touchcancel', clearTouch);
+    window.addEventListener(GAME_ACTIVITY_EVENT, clearTouch);
 
     return () => {
       board.removeEventListener('touchstart', handleTouchStart);
       board.removeEventListener('touchend', handleTouchEnd);
+      board.removeEventListener('touchcancel', clearTouch);
+      window.removeEventListener(GAME_ACTIVITY_EVENT, clearTouch);
+      clearTouch();
     }
   }, [gameState, requestTurn]);
 

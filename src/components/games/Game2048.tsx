@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { playPopSound, playSuccessSound, playErrorSound, playComboSound, playNewRecordSound } from '@/utils/soundEffects';
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
+import { GAME_ACTIVITY_EVENT, isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import Leaderboard from '@/components/Leaderboard';
 import {
   GRID_SIZE,
@@ -32,110 +33,129 @@ const TILE_STYLES: Record<number, { bg: string; text: string; glow: string }> = 
 const getTileStyle = (value: number) =>
   TILE_STYLES[value] || { bg: 'bg-[#dbc8a0]', text: 'text-[#292437]', glow: '' };
 
-const Game2048 = () => {
-  const [grid, setGrid] = useState<Grid>(createEmptyGrid);
-  const [score, setScore] = useState(0);
-  const [bestScore, setBestScore] = useState(0);
-  const [gameState, setGameState] = useState<'menu' | 'playing' | 'gameover' | 'won'>('menu');
-  const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
-  const [moves, setMoves] = useState(0);
-  const [undoStack, setUndoStack] = useState<{ grid: Grid; score: number }[]>([]);
-  const [isNewRecord, setIsNewRecord] = useState(false);
-  const [mergeCombo, setMergeCombo] = useState(0);
-  const [hasWon, setHasWon] = useState(false); // tracks if 2048 was already reached
+interface BoardSnapshot {
+  grid: Grid;
+  score: number;
+  mergeCombo: number;
+}
 
-  // Refs to avoid stale closures in handleMove
-  const gridRef = useRef(grid);
-  const scoreRef = useRef(score);
-  const mergeComboRef = useRef(mergeCombo);
-  useEffect(() => { gridRef.current = grid; }, [grid]);
-  useEffect(() => { scoreRef.current = score; }, [score]);
-  useEffect(() => { mergeComboRef.current = mergeCombo; }, [mergeCombo]);
+interface Round extends BoardSnapshot {
+  gameState: 'menu' | 'playing' | 'gameover' | 'won';
+  moves: number;
+  undoStack: BoardSnapshot[];
+  hasWon: boolean;
+}
+
+function createRound(grid = createEmptyGrid(), gameState: Round['gameState'] = 'menu'): Round {
+  return { grid, gameState, score: 0, mergeCombo: 0, moves: 0, undoStack: [], hasWon: false };
+}
+
+const Game2048 = () => {
+  const [round, setRound] = useState(createRound);
+  const roundRef = useRef(round);
+  const { grid, score, gameState, moves, undoStack } = round;
+  const [bestScore, setBestScore] = useState(0);
+  const touchStart = useRef<{ x: number; y: number; id: number } | null>(null);
+  const [isNewRecord, setIsNewRecord] = useState(false);
+
+  const updateRound = useCallback((next: Round) => {
+    // Keyboard and touch events can arrive before React renders the new round.
+    roundRef.current = next;
+    setRound(next);
+  }, []);
 
   useEffect(() => { setBestScore(getHighScore('2048')); }, []);
 
   const startGame = useCallback(() => {
-    let newGrid = createEmptyGrid();
-    newGrid = addRandomTile(newGrid);
-    newGrid = addRandomTile(newGrid);
-    setGrid(newGrid); setScore(0); setMoves(0); setUndoStack([]); setIsNewRecord(false); setMergeCombo(0); setHasWon(false);
-    setGameState('playing');
-  }, []);
+    if (isGamePaused()) return;
+    touchStart.current = null;
+    updateRound(createRound(addRandomTile(addRandomTile(createEmptyGrid())), 'playing'));
+    setIsNewRecord(false);
+  }, [updateRound]);
 
   const handleUndo = useCallback(() => {
-    if (undoStack.length === 0) return;
-    const last = undoStack[undoStack.length - 1];
-    setGrid(last.grid); setScore(last.score);
-    setMoves(previous => Math.max(0, previous - 1));
-    setUndoStack(prev => prev.slice(0, -1));
+    const current = roundRef.current;
+    const last = current.undoStack[current.undoStack.length - 1];
+    if (!last || isGamePaused()) return;
+    updateRound({
+      ...current,
+      ...last,
+      moves: Math.max(0, current.moves - 1),
+      undoStack: current.undoStack.slice(0, -1),
+    });
     playPopSound();
-  }, [undoStack]);
+  }, [updateRound]);
 
   const handleMove = useCallback((direction: 'left' | 'right' | 'up' | 'down') => {
-    if (gameState !== 'playing') return;
-    const currentGrid = gridRef.current;
-    const currentScore = scoreRef.current;
-    const currentCombo = mergeComboRef.current;
+    const current = roundRef.current;
+    if (current.gameState !== 'playing' || isGamePaused()) return;
+    const { grid: currentGrid, score: currentScore, mergeCombo } = current;
     const { newGrid, score: gained, moved, merges } = move(currentGrid, direction);
     if (!moved) return;
 
-    // Save undo state
-    setUndoStack(prev => [...prev.slice(-5), { grid: currentGrid.map(r => [...r]), score: currentScore }]);
-    setMoves(prev => prev + 1);
-
-    if (merges > 0) {
-      const newCombo = currentCombo + merges;
-      setMergeCombo(newCombo);
-      if (merges >= 2) playComboSound(merges); else playPopSound();
-    } else { setMergeCombo(0); playPopSound(); }
-
     const withNew = addRandomTile(newGrid);
-    setGrid(withNew);
-    // Skoru ref üzerinden ilerlet ve ref'i hemen güncelle: iki hamle tek render
-    // aralığında gelirse ikincisi eskimiş değeri okumamalı.
     const newScore = currentScore + gained;
-    scoreRef.current = newScore;
-    setScore(newScore);
+    const won = !current.hasWon && withNew.some(row => row.includes(2048));
+    const nextState = won ? 'won' : canMove(withNew) ? 'playing' : 'gameover';
+    updateRound({
+      grid: withNew,
+      score: newScore,
+      mergeCombo: merges ? mergeCombo + merges : 0,
+      moves: current.moves + 1,
+      undoStack: [...current.undoStack.slice(-5), { grid: currentGrid, score: currentScore, mergeCombo }],
+      gameState: nextState,
+      hasWon: current.hasWon || won,
+    });
+
+    if (merges >= 2) playComboSound(merges); else playPopSound();
     const isNew = saveHighScoreObj('2048', newScore);
     if (isNew) { setBestScore(newScore); setIsNewRecord(true); }
 
-    if (!hasWon && withNew.some(row => row.some(cell => cell === 2048))) {
+    if (won) {
       playSuccessSound();
       fireConfetti({ particleCount: 150, spread: 90, origin: { y: 0.6 } });
       playNewRecordSound();
-      setHasWon(true);
-      setGameState('won');
-      return;
     }
-    if (!canMove(withNew)) { playErrorSound(); setGameState('gameover'); }
-  }, [gameState, hasWon]);
+    if (nextState === 'gameover') playErrorSound();
+  }, [updateRound]);
 
   // Keyboard
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (gameState !== 'playing') return;
+      const undo = e.key === 'z' && (e.ctrlKey || e.metaKey);
+      if (roundRef.current.gameState !== 'playing' || shouldIgnoreGameKey(e, undo)) return;
       const map: Record<string, 'left' | 'right' | 'up' | 'down'> = {
         ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
         a: 'left', d: 'right', w: 'up', s: 'down',
       };
       const dir = map[e.key];
       if (dir) { e.preventDefault(); handleMove(dir); }
-      if (e.key === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); handleUndo(); }
+      if (undo) { e.preventDefault(); handleUndo(); }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [handleMove, handleUndo, gameState]);
+  }, [handleMove, handleUndo]);
 
-  const handleTouchStart = (e: React.TouchEvent) => { e.preventDefault(); setTouchStart({ x: e.touches[0].clientX, y: e.touches[0].clientY }); };
+  useEffect(() => {
+    const clearTouch = () => { touchStart.current = null; };
+    window.addEventListener(GAME_ACTIVITY_EVENT, clearTouch);
+    return () => window.removeEventListener(GAME_ACTIVITY_EVENT, clearTouch);
+  }, []);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches.length === 1 && !isGamePaused() && e.touches[0];
+    touchStart.current = touch ? { x: touch.clientX, y: touch.clientY, id: touch.identifier } : null;
+  };
   const handleTouchEnd = (e: React.TouchEvent) => {
-    e.preventDefault();
-    if (!touchStart) return;
-    const dx = e.changedTouches[0].clientX - touchStart.x;
-    const dy = e.changedTouches[0].clientY - touchStart.y;
+    const origin = touchStart.current;
+    touchStart.current = null;
+    const touch = e.changedTouches[0];
+    if (!origin || touch?.identifier !== origin.id || isGamePaused()) return;
+    const dx = touch.clientX - origin.x;
+    const dy = touch.clientY - origin.y;
     if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
     if (Math.abs(dx) > Math.abs(dy)) handleMove(dx > 0 ? 'right' : 'left');
     else handleMove(dy > 0 ? 'down' : 'up');
-    setTouchStart(null);
   };
 
   // Menu
@@ -189,7 +209,7 @@ const Game2048 = () => {
       </div>
 
       {/* Grid */}
-      <div className="glass-card p-2.5 neon-border relative" style={{ touchAction: 'none' }} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+      <div className="glass-card p-2.5 neon-border relative" style={{ touchAction: 'none' }} onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} onTouchCancel={() => { touchStart.current = null; }}>
         <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${GRID_SIZE}, 1fr)` }}>
           {grid.map((row, r) => row.map((cell, c) => (
             <div key={`${r}-${c}`} className="w-16 h-16 md:w-20 md:h-20 rounded-xl bg-white/5 border border-white/5 flex items-center justify-center">
@@ -217,7 +237,7 @@ const Game2048 = () => {
                   <motion.p className="text-4xl font-black text-gradient" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', damping: 10 }}>🎉 2048!</motion.p>
                   <p className="text-lg font-bold text-muted-foreground">Tebrikler! Skor: {score}</p>
                   <div className="flex gap-2">
-                    <button onClick={() => setGameState('playing')} className="garden-action-primary btn-gaming px-6 py-3"><GardenPlay size={16} aria-hidden="true" />Devam Et</button>
+                    <button onClick={() => updateRound({ ...roundRef.current, gameState: 'playing' })} className="garden-action-primary btn-gaming px-6 py-3"><GardenPlay size={16} aria-hidden="true" />Devam Et</button>
                     <button onClick={startGame} aria-label="Yeniden başlat" className="garden-action-primary glass-card px-6 py-3 font-bold text-muted-foreground hover:text-primary transition-colors"><GardenRestart size={16} aria-hidden="true" />Yeni Oyun</button>
                   </div>
                 </>

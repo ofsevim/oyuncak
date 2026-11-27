@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Download, X, Share, PlusSquare } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { IS_IOS } from '@/utils/platform';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -29,12 +31,12 @@ const PWAInstall = () => {
   const [isStandalone, setIsStandalone] = useState(false);
 
   useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
     const isApp = window.matchMedia('(display-mode: standalone)').matches
       || (window.navigator as NavigatorWithStandalone).standalone === true;
-    const isIPhone = /iPhone|iPad|iPod/.test(navigator.userAgent) && !('MSStream' in window);
     const dismissed = wasDismissed();
     setIsStandalone(isApp);
-    setIsIOS(isIPhone);
+    setIsIOS(IS_IOS);
 
     const handler = (event: Event) => {
       const installEvent = event as BeforeInstallPromptEvent;
@@ -44,7 +46,7 @@ const PWAInstall = () => {
     };
 
     window.addEventListener('beforeinstallprompt', handler);
-    if (isIPhone && !isApp && !dismissed) {
+    if (IS_IOS && !isApp && !dismissed) {
       const timer = window.setTimeout(() => setShowBanner(true), 3000);
       return () => {
         window.clearTimeout(timer);

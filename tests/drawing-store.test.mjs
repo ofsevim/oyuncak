@@ -43,6 +43,26 @@ export async function run() {
     assert.deepEqual(JSON.parse(store.getLegacyDrawingBackup()), [bad, null]);
     assert.ok(store.getDrawingRecoveryWarning());
     assert.equal((await store.getDrawings()).length, 1, 'Partial migration is idempotent');
+
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('oyuncak-drawings-v1');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const blob = new Blob(['hello'], { type: 'image/png' });
+      const transaction = database.transaction('drawings', 'readwrite');
+      await new Promise((resolve, reject) => {
+        transaction.oncomplete = resolve;
+        transaction.onabort = () => reject(transaction.error);
+        transaction.objectStore('drawings').add({ id: 'old-idb', name: 'Eski galeri kaydı', createdAt: 3, blob, thumbnail: blob });
+      });
+      const [oldDrawing, migratedDrawing] = await store.getDrawings();
+      assert.equal(await oldDrawing.blob.text(), 'hello', 'An existing Blob-based IndexedDB record remains readable');
+      assert.equal(await migratedDrawing.blob.text(), 'hello', 'The bytes-based record also returns a Blob');
+    } finally {
+      database.close();
+    }
   } finally {
     await store.clearDrawings();
     if (previous === undefined) delete globalThis.localStorage; else Object.defineProperty(globalThis, 'localStorage', previous);

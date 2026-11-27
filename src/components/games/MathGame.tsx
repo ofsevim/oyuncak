@@ -25,7 +25,7 @@ const MathGame = () => {
   const [showResult, setShowResult] = useState<'correct' | 'wrong' | null>(null);
   const [timeLeft, setTimeLeft] = useState(15);
   const [gameStarted, setGameStarted] = useState(false);
-  const { safeTimeout, safeInterval, clearSafeInterval, clearAllIntervals } = useSafeTimeouts();
+  const { safeTimeout, safeInterval, clearSafeInterval, clearAllIntervals, clearAll } = useSafeTimeouts();
   // Math rekor anını kendi ses akışında yönetir → rekor sesi çalmaz
   const { highScore, checkAndSave } = useHighScore('math', { playSound: false });
 
@@ -153,7 +153,7 @@ const MathGame = () => {
           </motion.div>
         </AnimatePresence>
       )}
-      <button onClick={() => { clearAllIntervals(); setGameStarted(false); }} className="garden-action-secondary px-4 py-2 glass-card text-muted-foreground rounded-full font-bold text-sm">← Zorluk Değiştir</button>
+      <button onClick={() => { clearAll(); setGameStarted(false); }} className="garden-action-secondary px-4 py-2 glass-card text-muted-foreground rounded-full font-bold text-sm">← Zorluk Değiştir</button>
     </motion.div>
   );
 };

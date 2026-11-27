@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Clock3, Compass, GitBranch, Heart, Lightbulb, Moon, PawPrint, Shuffle, Check } from 'lucide-react';
 import { STORIES, STORY_CATEGORIES, storyReadingMinutes } from '@/data/stories';
-import { loadStoryJourney } from './storyProgress';
+import { isStoryEnd, loadStoryJourney } from './storyProgress';
 import { StoryArtwork } from './StoryArtwork';
 import StoryReader from './StoryReader';
 import './stories.css';
@@ -55,7 +55,7 @@ export default function StoryLibrary() {
     <ul className="story-grid" aria-label="Hikâyeler">{filtered.map(story=>{
       const path=loadStoryJourney(story.id,story.pages);
       const last=path[path.length-1];
-      const finished=last===story.pages.length-1;
+      const finished=isStoryEnd(story.pages,last);
       const started=path.length>1;
       const label=STORY_CATEGORIES.find(item=>item.id===story.category)?.label;
       return <li key={story.id}><button type="button" className="story-book" data-story-trigger={story.id} onClick={event=>openStory(story.id,event.currentTarget)}>

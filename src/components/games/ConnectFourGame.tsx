@@ -6,6 +6,7 @@ import Leaderboard from '@/components/Leaderboard';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
+import { getPlayerPreferences } from '@/utils/playerPreferences';
 import { playDiscDropSound, playErrorSound, playNewRecordSound, playPopSound, playSuccessSound } from '@/utils/soundEffects';
 import {
   describeConnectFourLine,
@@ -161,7 +162,8 @@ export default function ConnectFourGame() {
 
   useEffect(() => {
     if (phase !== 'finished') return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion = getPlayerPreferences().reducedMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     resultBannerRef.current?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
   }, [phase]);
 

@@ -6,6 +6,7 @@ export async function run() {
     completeScoreSyncJob,
     mergeScoreSyncJob,
     markScoreSyncFailure,
+    syncRetryDelay,
   } = await loadTsModule('src/utils/scoreSyncQueueState.ts');
 
   let jobs = mergeScoreSyncJob([], 'runner', 100, 1_000);
@@ -27,6 +28,9 @@ export async function run() {
 
   jobs = completeScoreSyncJob(jobs, 'runner', 150);
   assert.deepEqual(jobs, []);
+
+  assert.equal(syncRetryDelay(35_000, 30_000), 5_000);
+  assert.equal(syncRetryDelay(3_630_000, 30_000), 0, 'a stored deadline beyond the retry window is ready to send');
 }
 
 export default run;

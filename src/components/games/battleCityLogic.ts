@@ -11,8 +11,7 @@ export const isTrustedBattleCityMessage = (
   eventSource: unknown,
   iframeWindow: unknown,
   eventOrigin: string,
-  expectedOrigin: string,
 ): boolean => {
   if (!iframeWindow || eventSource !== iframeWindow) return false;
-  return eventOrigin === expectedOrigin;
+  return eventOrigin === 'null';
 };

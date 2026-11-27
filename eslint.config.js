@@ -14,7 +14,7 @@ export default tseslint.config(
       "test-results/**",
       "playwright-report/**",
       "android/app/build/**",
-      "public/games/battlecity/**",
+      "vendor/battlecity/**",
     ],
   },
   {

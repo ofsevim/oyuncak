@@ -10,7 +10,7 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
-    { name: 'iphone', testMatch: /(?:responsive|gameplay|stories|brick-breaker)\.spec\.ts/, use: { ...devices['iPhone 13'], browserName: 'webkit' } },
+    { name: 'iphone', testMatch: /(?:responsive|gameplay|stories|brick-breaker|audit-platform)\.spec\.ts/, use: { ...devices['iPhone 13'], browserName: 'webkit' } },
     { name: 'small-phone', testMatch: /(?:responsive|stories|brick-breaker)\.spec\.ts/, use: { ...devices['Pixel 7'], viewport: { width: 320, height: 640 } } },
     { name: 'touch-landscape', testMatch: /(?:responsive|stories|brick-breaker)\.spec\.ts/, use: { ...devices['Pixel 7'], viewport: { width: 844, height: 390 } } },
     { name: 'tablet', testMatch: /(?:responsive|stories|brick-breaker)\.spec\.ts/, use: { ...devices['Pixel 7'], viewport: { width: 768, height: 1024 } } },

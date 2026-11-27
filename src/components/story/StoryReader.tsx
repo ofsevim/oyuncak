@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, BookOpen, RotateCcw, MessageCircle, Check } from 'lucide-react';
 import type { Story } from '@/data/stories';
 import { StoryArtwork } from './StoryArtwork';
-import { clearStoryProgress, loadStoryJourney, nextStoryPage, saveStoryJourney } from './storyProgress';
+import { clearStoryProgress, isStoryEnd, loadStoryJourney, nextStoryPage, saveStoryJourney } from './storyProgress';
 
 export default function StoryReader({story,onExit}: {story:Story;onExit:()=>void}) {
   const [path,setPath]=useState(()=>loadStoryJourney(story.id,story.pages));
@@ -11,8 +11,7 @@ export default function StoryReader({story,onExit}: {story:Story;onExit:()=>void
   const pageIndex=path[path.length-1];
   const page=story.pages[pageIndex];
   const hasChoices=!!page.choices?.length;
-  const next=nextStoryPage(story.pages,pageIndex);
-  const finished=next===null&&!hasChoices;
+  const finished=isStoryEnd(story.pages,pageIndex);
   const progress=finished?100:Math.round((pageIndex+1)/story.pages.length*100);
 
   useEffect(()=>{

@@ -26,7 +26,7 @@ export async function run() {
 
   // iframe oyunu skoru parent'a bildirmeli
   const bootstrap = await readFile(
-    path.join(root, "public/games/battlecity/src/bootstrap.js"),
+    path.join(root, "vendor/battlecity/src/bootstrap.js"),
     "utf8",
   );
   assert.match(
@@ -56,9 +56,9 @@ export async function run() {
   assert.equal(extractBattleCityGameOverScore({ type: 'other', score: 500 }), null);
   const iframeWin = { id: 'iframe' };
   const otherWin = { id: 'other' };
-  assert.equal(isTrustedBattleCityMessage(iframeWin, iframeWin, 'https://oyuncak.app', 'https://oyuncak.app'), true);
-  assert.equal(isTrustedBattleCityMessage(otherWin, iframeWin, 'https://oyuncak.app', 'https://oyuncak.app'), false);
-  assert.equal(isTrustedBattleCityMessage(iframeWin, iframeWin, 'https://evil.example', 'https://oyuncak.app'), false);
+  assert.equal(isTrustedBattleCityMessage(iframeWin, iframeWin, 'null'), true);
+  assert.equal(isTrustedBattleCityMessage(otherWin, iframeWin, 'null'), false);
+  assert.equal(isTrustedBattleCityMessage(iframeWin, iframeWin, 'https://oyuncak.app'), false);
 
   const gameIdMatch = tsx.match(/const GAME_ID = '([^']+)'/);
   assert.ok(gameIdMatch, "BattleCityGame GAME_ID sabiti tanımlamıyor");

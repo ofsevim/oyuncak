@@ -17,6 +17,7 @@ const activeSelectors: Record<string,string> = {
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
+    if (window !== window.top) return;
     localStorage.setItem('oyuncak.nickname.asked', '1');
     localStorage.setItem('oyuncak.preferences.v1', JSON.stringify({ shareScores: false, reducedMotion: false, breakMinutes: 0 }));
   });
@@ -24,9 +25,10 @@ test.beforeEach(async ({ context }) => {
 });
 
 for (const game of GAME_CATALOG) {
-  test(`${game.id} opens and starts without a render error`, async ({ page }) => {
+  test(`${game.id} starts and lets the player return from pause`, async ({ page, isMobile }, testInfo) => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
+    if (game.id === 'runner' && isMobile) await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(`/games/${game.id}`);
     await expect(page.getByRole('button', { name: 'Oyunlara Dön', exact: true })).toBeVisible();
     await expect(page.getByText('Yükleniyor…', { exact: true })).toHaveCount(0);
@@ -44,6 +46,16 @@ for (const game of GAME_CATALOG) {
         .map(button => button.outerHTML.slice(0,200)));
     expect(emptyControls,'play controls must carry visible content or an accessible name').toEqual([]);
     await expect(page.getByText('Bir şeyler yanlış gitti', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Oyunu duraklat' }).click();
+    const pause = page.getByRole('dialog', { name: 'Oyun duraklatıldı' });
+    const exit = pause.getByRole('button', { name: 'Oyunlara Dön' });
+    await expect(exit).toBeInViewport();
+    if (game.id === 'runner' && isMobile) {
+      await page.screenshot({ path: testInfo.outputPath('runner-landscape-pause.png') });
+    }
+    await exit.click();
+    await expect(page).toHaveURL(/\/games\/?$/);
+    await expect(pause).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

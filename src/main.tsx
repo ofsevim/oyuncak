@@ -1,8 +1,9 @@
 import { createRoot } from "react-dom/client";
+import { Capacitor } from "@capacitor/core";
 import "./index.css";
 import "./styles/game-garden.css";
 import { initErrorTracking, logger } from "./lib/logger";
-import { SERVICE_WORKER_UPDATE_EVENT, watchForServiceWorkerUpdate } from "./utils/serviceWorkerUpdate";
+import { removeNativeWebCache, SERVICE_WORKER_UPDATE_EVENT, watchForServiceWorkerUpdate } from "./utils/serviceWorkerUpdate";
 
 declare global {
   interface Window {
@@ -54,7 +55,10 @@ async function bootstrap() {
     createRoot(document.getElementById("root")!).render(<App />);
     warmFirebaseInBackground();
 
-    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+    if (Capacitor.isNativePlatform()) {
+      void removeNativeWebCache(import.meta.env.BASE_URL)
+        .catch((err) => logger.warn("Native service worker cleanup failed", { err: String(err) }));
+    } else if (import.meta.env.PROD && "serviceWorker" in navigator) {
       const registerServiceWorker = () => {
         navigator.serviceWorker
           .register(`${import.meta.env.BASE_URL}sw.js`, {

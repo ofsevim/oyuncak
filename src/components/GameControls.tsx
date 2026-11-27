@@ -4,16 +4,38 @@ import { getPlayerPreferences, PREFERENCES_EVENT } from '@/utils/playerPreferenc
 import { GAME_ACTIVITY_EVENT, isGamePaused, setGamePaused } from '@/utils/gameActivity';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { isMuted, toggleMute } from '@/utils/soundEffects';
+import GameExitButton from '@/components/GameExitButton';
 
 function PauseDialog({ onContinue, isBreak }: { onContinue: () => void; isBreak: boolean }) {
   const ref = useDialogFocus(onContinue);
-  return <div className="garden-pause-overlay fixed inset-0 z-[90] grid place-items-center p-5" onKeyDown={(event) => event.stopPropagation()}>
-    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="pause-title" tabIndex={-1} className="garden-pause-dialog w-full max-w-sm p-7 text-center space-y-5">
+  useEffect(() => {
+    const handleKeyOutsideDialog = (event: KeyboardEvent) => {
+      const focused = document.activeElement;
+      if (ref.current?.contains(focused) || focused?.closest('[aria-modal="true"]')) return;
+      if (event.key !== 'Escape' && event.key !== 'Tab') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') onContinue();
+      else ref.current?.querySelector('button')?.focus();
+    };
+    window.addEventListener('keydown', handleKeyOutsideDialog, true);
+    return () => window.removeEventListener('keydown', handleKeyOutsideDialog, true);
+  }, [onContinue, ref]);
+
+  return <div
+    className="garden-pause-overlay fixed inset-0 z-[90] flex overflow-y-auto p-4"
+    onKeyDown={(event) => event.stopPropagation()}
+    onMouseDown={(event) => { if (event.target === event.currentTarget) event.preventDefault(); }}
+  >
+    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="pause-title" tabIndex={-1} className="garden-pause-dialog m-auto w-full max-w-sm p-6 text-center space-y-4">
       <div className="garden-pause-symbol" aria-hidden="true">{isBreak ? <Moon size={28} /> : <Pause size={28} />}</div>
       <p className="garden-play-eyebrow justify-center">Küçük bir nefes</p>
       <h2 id="pause-title" className="text-2xl font-black">{isBreak ? 'Biraz mola verelim' : 'Oyun duraklatıldı'}</h2>
       <p className="text-muted-foreground">{isBreak ? 'Gözlerini dinlendir, biraz hareket et. Hazır olduğunda devam edebilirsin.' : 'Hazır olduğunda kaldığın yerden devam edebilirsin.'}</p>
-      <button onClick={onContinue} className="garden-action-primary px-6 py-3"><Play size={16} aria-hidden="true" />Devam et</button>
+      <div className="grid gap-2">
+        <button type="button" onClick={onContinue} className="garden-action-primary px-6 py-3"><Play size={16} aria-hidden="true" />Devam et</button>
+        <GameExitButton />
+      </div>
     </div>
   </div>;
 }

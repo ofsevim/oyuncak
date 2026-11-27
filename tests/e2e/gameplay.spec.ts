@@ -10,6 +10,68 @@ test.beforeEach(async ({ context }) => {
 });
 
 // These scenarios exercise public controls, not injected game state.
+test('basketball results let the player return to the games list', async ({ page }, testInfo) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('/games/basketball');
+  const court = page.getByRole('application', { name: 'Basketbol Sahası' });
+  await court.scrollIntoViewIfNeeded();
+  const bounds = (await court.boundingBox())!;
+  const startX = bounds.x + bounds.width * 0.45;
+  const endX = bounds.x + bounds.width * 0.8;
+  const y = bounds.y + bounds.height * 0.4;
+  for (let shot = 0; shot < 7; shot++) {
+    await expect(court).toHaveCSS('cursor', 'crosshair');
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    await page.mouse.move(endX, y);
+    await page.mouse.up();
+    await expect(court).toHaveCSS('cursor', 'default');
+  }
+
+  const result = page.getByRole('dialog', { name: 'Oyun Bitti!', exact: true });
+  await expect(result).toBeVisible();
+  await expect(result.getByRole('button', { name: 'Tekrar Oyna' })).toBeVisible();
+  await expect(result.locator('..')).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('basketball-result.png') });
+  await result.getByRole('button', { name: 'Oyunlara Dön' }).click({ timeout: 3_000 });
+  await expect(page).toHaveURL(/\/games\/?$/);
+  await expect(court).toHaveCount(0);
+});
+
+test('runner rotation prompt lets the player return to the games list', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/games/runner');
+  await page.getByRole('button', { name: /BAŞLA/ }).click();
+
+  const prompt = page.getByRole('dialog', { name: 'Lütfen Cihazı Döndürün' });
+  const exit = prompt.getByRole('button', { name: 'Oyunlara Dön' });
+  await expect(exit).toBeInViewport();
+  await expect(prompt).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: testInfo.outputPath('runner-rotation.png') });
+  await exit.click();
+  await expect(page).toHaveURL(/\/games\/?$/);
+  await expect(page.locator('[data-game-area]')).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveCSS('position', 'fixed');
+});
+
+test('runner results let the player return to the games list', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.goto('/games/runner');
+  const play = page.getByRole('button', { name: /BAŞLA/ });
+  await expect(play).toBeVisible();
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 100);
+  await play.press('Enter');
+  await page.clock.runFor(30_000);
+
+  const result = page.getByRole('dialog', { name: 'Oyun Bitti!', exact: true });
+  await expect(result).toBeVisible();
+  await result.getByRole('button', { name: 'Oyunlara Dön' }).click({ timeout: 3_000 });
+  await expect(page).toHaveURL(/\/games\/?$/);
+  await expect(page.locator('[data-game-area]')).toHaveCount(0);
+});
+
 test('regression: 2048 ignores an ineffective move and undo restores the move counter', async ({ page }) => {
   await page.addInitScript(() => { Math.random = () => 0; });
   await start(page, '2048');
@@ -34,11 +96,38 @@ test('regression: 2048 ignores keyboard moves while the shared pause dialog is o
   await start(page, '2048');
   const moves = page.getByText('Hamle', { exact: true }).locator('..').locator('p').last();
   await page.getByRole('button', { name: 'Oyunu duraklat' }).click();
+  await page.locator('.garden-pause-overlay').click({ position: { x: 5, y: 5 } });
   await page.keyboard.press('ArrowLeft');
   await expect(moves).toHaveText('0');
   await page.getByRole('button', { name: 'Devam et', exact: true }).click();
   await page.keyboard.press('ArrowLeft');
   await expect(moves).toHaveText('1');
+});
+
+test('regression: 2048 applies consecutive moves and undos before React paints', async ({ page }) => {
+  await page.addInitScript(() => { Math.random = () => 0; });
+  await start(page, '2048');
+  const board = page.locator('.garden-game-content .grid[style*="grid-template-columns"]');
+  const tiles = () => board.locator(':scope > div').allTextContents();
+  const initial = await tiles();
+  const score = page.getByText('Skor', { exact: true }).locator('..').locator('p').last();
+  const moves = page.getByText('Hamle', { exact: true }).locator('..').locator('p').last();
+  const pressTogether = (keys: string[]) => page.evaluate((batch) => {
+    for (const key of batch) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: key === 'z', cancelable: true }));
+    }
+  }, keys);
+
+  await pressTogether(['ArrowLeft', 'ArrowLeft']);
+  await expect(score).toHaveText('4');
+  await expect(moves).toHaveText('1');
+  await page.keyboard.press('ArrowDown');
+  await expect(moves).toHaveText('2');
+
+  await pressTogether(['z', 'z']);
+  await expect(score).toHaveText('0');
+  await expect(moves).toHaveText('0');
+  await expect.poll(tiles).toEqual(initial);
 });
 
 test('regression: Tetris ignores soft drop and hold shortcuts during shared pause', async ({ page }) => {
@@ -47,13 +136,123 @@ test('regression: Tetris ignores soft drop and hold shortcuts during shared paus
   const held = page.getByText('Tut (C)', { exact: true }).locator('..');
   const initialHold = await held.innerHTML();
   await page.getByRole('button', { name: 'Oyunu duraklat' }).click();
+  await page.locator('.garden-pause-overlay').click({ position: { x: 5, y: 5 } });
+  await page.getByRole('button', { name: 'Devam et', exact: true }).blur();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('c');
   await expect(score).toHaveText(/Puan\s*0$/);
   expect(await held.innerHTML()).toBe(initialHold);
-  await page.getByRole('button', { name: 'Devam et', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Oyun duraklatıldı' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Sert düşüş', exact: true }).click();
   await expect(score).not.toHaveText(/Puan\s*0$/);
+});
+
+test('regression: Tetris resumes after a single pause when returning to the tab', async ({ page }) => {
+  await start(page, 'tetris');
+  const setHidden = (hidden: boolean) => page.evaluate((value) => {
+    Object.defineProperties(document, {
+      hidden: { configurable: true, get: () => value },
+      visibilityState: { configurable: true, get: () => value ? 'hidden' : 'visible' },
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await setHidden(true);
+  await setHidden(false);
+  const pause = page.getByRole('dialog', { name: 'Oyun duraklatıldı' });
+  await expect(pause).toBeVisible();
+  await pause.getByRole('button', { name: 'Devam et' }).press('Space');
+  await expect(pause).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByText('Puan', { exact: true }).locator('..')).toHaveText(/Puan\s*1$/);
+});
+
+test('regression: Piano leaves nickname typing out of recordings', async ({ page }) => {
+  await page.goto('/games/piano');
+  await page.getByRole('button', { name: /Kaydet/ }).press('Enter');
+  await page.keyboard.press('a');
+  await page.evaluate(() => window.dispatchEvent(new Event('oyuncak:open-nickname-modal')));
+  const nickname = page.getByRole('dialog', { name: 'Takma Adını Seç!' }).getByRole('textbox');
+  await nickname.pressSequentially('asdf');
+  await expect(nickname).toHaveValue('asdf');
+  await nickname.press('Escape');
+  await expect(nickname).toHaveCount(0);
+  await page.getByRole('button', { name: /Kaydı Durdur/ }).press('Enter');
+  await expect(page.getByRole('button', { name: '▶️ Kaydı Çal (1 nota)', exact: true })).toBeVisible();
+});
+
+test('regression: Simon shows a sequence while muted without generating notes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const createOscillator = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      window.dispatchEvent(new Event('test-oscillator'));
+      return createOscillator.call(this);
+    };
+    window.addEventListener('test-oscillator', () => {
+      const count = Number(document.body.dataset.oscillators ?? '0');
+      document.body.dataset.oscillators = String(count + 1);
+    });
+    Math.random = () => .5;
+  });
+  await page.goto('/games/simonsays');
+  await page.getByRole('button', { name: 'Oyun sesini kapat' }).click();
+  const oscillators = () => page.locator('body').getAttribute('data-oscillators');
+  const before = await oscillators();
+  await page.getByRole('button', { name: /BAŞLA/ }).click();
+  const yellow = page.getByRole('button', { name: /Sarı düğme/ });
+  await expect(yellow).toBeEnabled();
+  expect(await oscillators()).toBe(before);
+});
+
+async function observeShipPosition(page: Page) {
+  await page.addInitScript(() => {
+    Math.random = () => .95;
+    const translate = CanvasRenderingContext2D.prototype.translate;
+    CanvasRenderingContext2D.prototype.translate = function (x, y) {
+      this.canvas.dataset.shipX = String(x);
+      translate.call(this, x, y);
+    };
+  });
+  return page.locator('canvas');
+}
+
+test('regression: Space Shooter ignores paused pointer movement and drops held keys', async ({ page }) => {
+  const canvas = await observeShipPosition(page);
+  await page.clock.install();
+  await start(page, 'spaceshooter');
+  await expect(canvas).toHaveAttribute('data-ship-x', '200');
+  await page.getByRole('button', { name: 'Oyunu duraklat' }).focus();
+  await page.keyboard.down('ArrowRight');
+  await expect(canvas).not.toHaveAttribute('data-ship-x', '200');
+  await page.keyboard.press('Enter');
+  const continueButton = page.getByRole('button', { name: 'Devam et', exact: true });
+  await expect(continueButton).toBeFocused();
+  const pausedX = await canvas.getAttribute('data-ship-x');
+  await canvas.dispatchEvent('mousemove', { clientX: 5 });
+  await canvas.dispatchEvent('pointermove', { pointerType: 'mouse', clientX: 5 });
+  await continueButton.press('Space');
+  await expect(continueButton).toHaveCount(0);
+  await page.clock.runFor(300);
+  expect(await canvas.getAttribute('data-ship-x')).toBe(pausedX);
+  await page.keyboard.up('ArrowRight');
+});
+
+test('regression: Space Shooter fires and spawns a boss without player input or a random spawn', async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => .95;
+    const fillRect = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (x, y, width, height) {
+      if (width === 4 && height === 16) this.canvas.dataset.hasBullet = 'true';
+      if (width === 60 && height === 4) this.canvas.dataset.hasBoss = 'true';
+      fillRect.call(this, x, y, width, height);
+    };
+  });
+  await page.clock.install();
+  await start(page, 'spaceshooter');
+  const canvas = page.locator('canvas');
+  await expect(canvas).toHaveAttribute('data-has-bullet', 'true');
+  await page.clock.runFor(22_000);
+  await expect(canvas).toHaveAttribute('data-has-boss', 'true');
 });
 
 test('regression: Simon exits during playback without reopening the game', async ({ page }) => {
@@ -379,4 +578,50 @@ test('tetris hard drop awards points and holding twice cannot consume another pi
   expect(await held.innerHTML()).toBe(heldPiece);
   await page.getByRole('button',{name:'Sert düşüş',exact:true}).click();
   await expect.poll(()=>page.getByText('Puan',{exact:true}).locator('..').innerText()).not.toMatch(/Puan\s+0$/);
+});
+
+test('regression: Space Shooter responds to taps on its canvas and direction buttons', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Requires a touch-enabled browser.');
+  const canvas = await observeShipPosition(page);
+  await start(page, 'spaceshooter');
+  const shipX = async () => Number(await canvas.getAttribute('data-ship-x'));
+  await expect(canvas).toHaveAttribute('data-ship-x', '200');
+  await canvas.tap({ position: { x: 24, y: 100 } });
+  await expect.poll(shipX).toBeLessThan(100);
+  const afterTap = await shipX();
+  await page.getByRole('button', { name: 'Sağa git', exact: true }).tap();
+  await expect.poll(shipX).toBeGreaterThan(afterTap);
+  await expect(page.getByRole('button', { name: 'Ateş et', exact: true })).toHaveCount(0);
+});
+
+test('regression: Runner refreshes a repeated power-up and preserves its timer through pause', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Use a desktop viewport to keep the runner in its playing layout.');
+  await page.addInitScript(() => { Math.random = () => .5; });
+  await page.goto('/games/runner');
+  const startRunner = page.getByRole('button', { name: /BAŞLA/ });
+  await expect(startRunner).toBeVisible();
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 100);
+  await startRunner.press('Enter');
+
+  // Force two ground-level multiplier pickups in the ordinary spawn path.
+  const nextRandomValues = (values: number[]) => page.evaluate((queued) => {
+    Math.random = () => queued.shift() ?? .5;
+  }, values);
+  await page.clock.runFor(90);
+  await nextRandomValues([.01, .93, .8]);
+  await page.clock.runFor(1450);
+  await nextRandomValues([.5, .01, .93, .8]);
+  await page.clock.runFor(4000);
+
+  const multiplier = page.getByText('×2', { exact: true });
+  await expect(multiplier).toBeVisible();
+  await page.getByRole('button', { name: 'Oyunu duraklat' }).press('Enter');
+  await page.clock.runFor(8000);
+  await expect(multiplier).toBeVisible();
+  await page.getByRole('button', { name: 'Devam et', exact: true }).press('Space');
+  await page.clock.runFor(7800);
+  await expect(multiplier).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect(multiplier).toHaveCount(0);
 });

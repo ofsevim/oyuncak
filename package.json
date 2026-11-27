@@ -30,7 +30,6 @@
     "@capacitor/android": "^8.2.0",
     "@capacitor/core": "^8.2.0",
     "@capacitor/splash-screen": "^8.0.1",
-    "@capacitor/status-bar": "^8.0.1",
     "@radix-ui/react-tooltip": "^1.2.7",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",

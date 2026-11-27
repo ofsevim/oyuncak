@@ -39,3 +39,19 @@ export function requestWaitingServiceWorkerActivation(
   registration.waiting.postMessage({ type: 'SKIP_WAITING' });
   return true;
 }
+/** Migrate installations that registered the web worker inside Capacitor. */
+export async function removeNativeWebCache(basePath: string): Promise<void> {
+  if ('serviceWorker' in navigator) {
+    const scope = new URL(basePath, window.location.href);
+    const script = new URL('sw.js', scope).href;
+    const registration = await navigator.serviceWorker.getRegistration(scope.href);
+    if (registration?.scope === scope.href &&
+        [registration.active, registration.waiting, registration.installing].some((worker) => worker?.scriptURL === script)) {
+      await registration.unregister();
+    }
+  }
+  if ('caches' in window) {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name.startsWith('oyuncak-')).map((name) => caches.delete(name)));
+  }
+}

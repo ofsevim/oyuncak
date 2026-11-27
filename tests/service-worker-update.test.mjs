@@ -19,6 +19,7 @@ export async function run() {
   const {
     watchForServiceWorkerUpdate,
     requestWaitingServiceWorkerActivation,
+    removeNativeWebCache,
   } = await loadTsModule('src/utils/serviceWorkerUpdate.ts');
 
   const registration = new FakeRegistration();
@@ -50,6 +51,37 @@ export async function run() {
   assert.deepEqual(update.messages, [{ type: 'SKIP_WAITING' }]);
 
   stop();
+
+  const descriptors = ['navigator', 'window', 'caches'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  const removed = [];
+  let unregistered = 0;
+  const registrationInfo = {
+    scope: 'https://localhost/',
+    active: { scriptURL: 'https://localhost/sw.js' },
+    unregister: async () => { unregistered++; },
+  };
+  try {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { serviceWorker: { getRegistration: async () => registrationInfo } },
+    });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://localhost/games' }, caches: {} } });
+    Object.defineProperty(globalThis, 'caches', { configurable: true, value: {
+      keys: async () => ['oyuncak-v1', 'other-app-v1'],
+      delete: async (name) => { removed.push(name); },
+    } });
+    await removeNativeWebCache('/');
+    assert.equal(unregistered, 1);
+    assert.deepEqual(removed, ['oyuncak-v1']);
+    registrationInfo.active.scriptURL = 'https://localhost/other.js';
+    await removeNativeWebCache('/');
+    assert.equal(unregistered, 1);
+  } finally {
+    for (const [key, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
 }
 
 export default run;

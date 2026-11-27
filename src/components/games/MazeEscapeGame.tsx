@@ -11,6 +11,7 @@ import {
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
+import { GAME_ACTIVITY_EVENT, isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import Leaderboard from '@/components/Leaderboard';
 import {
   MAX_LEVEL,
@@ -193,7 +194,7 @@ const MazeEscapeGame = () => {
   /* ── Hareket ── */
   const move = useCallback((direction: MazeDirection) => {
     const state = levelRef2.current;
-    if (!state || phase !== 'playing') return;
+    if (!state || phase !== 'playing' || isGamePaused()) return;
     const step = planMazeMove(state.maze, playerRef.current, direction);
     if (step.blocked) {
       playTickSound();
@@ -244,7 +245,7 @@ const MazeEscapeGame = () => {
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
       const direction = DIRECTION_KEYS[event.key];
-      if (!direction || phase !== 'playing') return;
+      if (!direction || phase !== 'playing' || shouldIgnoreGameKey(event)) return;
       event.preventDefault();
       move(direction);
     };
@@ -257,26 +258,33 @@ const MazeEscapeGame = () => {
     const board = boardRef.current;
     if (!board) return;
     const onStart = (event: TouchEvent) => {
+      if (isGamePaused()) return;
       if (event.cancelable) event.preventDefault();
       const touch = event.touches?.[0];
       if (touch) touchStart.current = { x: touch.clientX, y: touch.clientY };
     };
     const onEnd = (event: TouchEvent) => {
-      if (event.cancelable) event.preventDefault();
       const touch = event.changedTouches?.[0];
       const origin = touchStart.current;
       touchStart.current = null;
-      if (!touch || !origin) return;
+      if (!touch || !origin || isGamePaused()) return;
+      if (event.cancelable) event.preventDefault();
       const dx = touch.clientX - origin.x;
       const dy = touch.clientY - origin.y;
       if (Math.abs(dx) < 16 && Math.abs(dy) < 16) return;
       move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'RIGHT' : 'LEFT') : (dy > 0 ? 'DOWN' : 'UP'));
     };
+    const clearTouch = () => { touchStart.current = null; };
     board.addEventListener('touchstart', onStart, { passive: false });
     board.addEventListener('touchend', onEnd, { passive: false });
+    board.addEventListener('touchcancel', clearTouch);
+    window.addEventListener(GAME_ACTIVITY_EVENT, clearTouch);
     return () => {
       board.removeEventListener('touchstart', onStart);
       board.removeEventListener('touchend', onEnd);
+      board.removeEventListener('touchcancel', clearTouch);
+      window.removeEventListener(GAME_ACTIVITY_EVENT, clearTouch);
+      clearTouch();
     };
   }, [move]);
 

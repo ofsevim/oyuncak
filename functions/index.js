@@ -13,7 +13,7 @@ const db = getFirestore();
 
 const REGION = 'europe-west1';
 const MIN_UPDATE_INTERVAL_MS = 10_000;
-const MIN_NICKNAME_UPDATE_INTERVAL_MS = 5_000;
+const MIN_NICKNAME_UPDATE_INTERVAL_MS = 3_000;
 const CALLABLE_OPTIONS = {
   region: REGION,
   // Callable endpoints must remain publicly reachable so browser preflight
@@ -43,11 +43,15 @@ function validateGameId(gameId) {
   return gameId;
 }
 
-function validateScore(score) {
-  if (!isValidScore(score)) {
+function validateScore(gameId, score) {
+  if (!isValidScore(gameId, score)) {
     throw new HttpsError('invalid-argument', 'Geçersiz skor.');
   }
   return score;
+}
+
+function isWithinCooldown(updatedAt, now, interval) {
+  return updatedAt instanceof Timestamp && now.toMillis() - updatedAt.toMillis() < interval;
 }
 
 /**
@@ -59,23 +63,19 @@ function validateScore(score) {
 export const submitScore = onCall(CALLABLE_OPTIONS, async (request) => {
   const uid = requireUser(request);
   const gameId = validateGameId(request.data?.gameId);
-  const score = validateScore(request.data?.score);
+  const score = validateScore(gameId, request.data?.score);
   const name = sanitizeName(request.data?.name);
   const docRef = db.doc(`scores/${gameId}/leaderboard/${uid}`);
-  const now = Timestamp.now();
-
   const updated = await db.runTransaction(async (transaction) => {
     const existing = await transaction.get(docRef);
     const data = existing.data();
     const existingScore = Number.isSafeInteger(data?.score) ? data.score : -1;
-    const lastUpdatedAt = data?.updatedAt;
+    if (existingScore >= score) return false;
 
-    if (lastUpdatedAt instanceof Timestamp
-      && now.toMillis() - lastUpdatedAt.toMillis() < MIN_UPDATE_INTERVAL_MS) {
+    const now = Timestamp.now();
+    if (isWithinCooldown(data?.updatedAt, now, MIN_UPDATE_INTERVAL_MS)) {
       throw new HttpsError('resource-exhausted', 'Skor çok sık güncelleniyor.');
     }
-
-    if (existingScore >= score) return false;
 
     transaction.set(docRef, {
       uid,
@@ -96,31 +96,25 @@ export const updateScoreNickname = onCall(CALLABLE_OPTIONS, async (request) => {
   const uid = requireUser(request);
   const name = sanitizeName(request.data?.name);
   const profileRef = db.doc(`profiles/${uid}`);
-  const profileSnap = await profileRef.get();
-  const lastUpdatedAt = profileSnap.data()?.updatedAt;
-  if (
-    lastUpdatedAt instanceof Timestamp
-    && Date.now() - lastUpdatedAt.toMillis() < MIN_NICKNAME_UPDATE_INTERVAL_MS
-  ) {
-    throw new HttpsError('resource-exhausted', 'Takma ad çok sık güncelleniyor.');
-  }
+  const gameIds = [...SCORE_GAME_IDS];
+  const refs = gameIds.map((gameId) => db.doc(`scores/${gameId}/leaderboard/${uid}`));
+  const updated = await db.runTransaction(async (transaction) => {
+    const [profile, ...scores] = await transaction.getAll(profileRef, ...refs);
+    const profileChanged = profile.data()?.name !== name;
+    const changedScores = scores.flatMap((snapshot, index) =>
+      snapshot.exists && snapshot.data().name !== name ? [{ snapshot, gameId: gameIds[index] }] : [],
+    );
+    const now = Timestamp.now();
+    const recent = (snapshot) => isWithinCooldown(snapshot.data()?.updatedAt, now, MIN_NICKNAME_UPDATE_INTERVAL_MS);
+    if ((profileChanged && recent(profile)) || changedScores.some(({ snapshot }) => recent(snapshot))) {
+      throw new HttpsError('resource-exhausted', 'Takma ad çok sık güncelleniyor.');
+    }
 
-  const refs = [...SCORE_GAME_IDS].map((gameId) =>
-    db.doc(`scores/${gameId}/leaderboard/${uid}`));
-  const snapshots = await db.getAll(...refs);
-  const batch = db.batch();
-  let updated = 0;
-
-  // Keep parity with the web client, which also upserts the profile document.
-  batch.set(profileRef, { name, updatedAt: FieldValue.serverTimestamp() });
-
-  for (const snapshot of snapshots) {
-    if (!snapshot.exists) continue;
-    batch.update(snapshot.ref, { name, updatedAt: FieldValue.serverTimestamp() });
-    updated += 1;
-  }
-
-  // Always commit so profiles/${uid} is updated even before the player has leaderboard entries.
-  await batch.commit();
+    if (profileChanged) transaction.set(profileRef, { name, updatedAt: FieldValue.serverTimestamp() });
+    for (const { snapshot, gameId } of changedScores) {
+      transaction.update(snapshot.ref, { gameId, name, updatedAt: FieldValue.serverTimestamp() });
+    }
+    return changedScores.length;
+  });
   return { updated };
 });

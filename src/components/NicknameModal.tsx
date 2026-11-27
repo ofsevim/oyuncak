@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 import { sanitizeNickname, MAX_NICKNAME_LENGTH } from '@/lib/utils';
 import { AVATARS, useProfile } from '@/contexts/ProfileContext';
+import { enqueueNicknameSync } from '@/utils/scoreSyncQueue';
 
 const NICKNAME_KEY = 'oyuncak.nickname';
 const ASKED_KEY = 'oyuncak.nickname.asked';
@@ -94,19 +95,7 @@ export default function NicknameModal() {
     return () => window.removeEventListener('oyuncak:open-nickname-modal', handleOpenRequest);
   }, [profile]);
 
-  const syncName = async (safeName: string) => {
-    try {
-      const { updateNicknameInScores } = await import('@/services/scoreService');
-      if (localStorage.getItem(NICKNAME_KEY) !== safeName) return;
-      await updateNicknameInScores(safeName);
-    } catch {
-      toast.error('Takma adın cihazda kaydedildi; bulut güncellenemedi.', {
-        action: { label: 'Tekrar dene', onClick: () => void syncName(safeName) },
-      });
-    }
-  };
-
-  const handleSave = async () => {
+  const handleSave = () => {
     const safeName = sanitizeNickname(name);
     try {
       localStorage.setItem(NICKNAME_KEY, safeName);
@@ -117,7 +106,7 @@ export default function NicknameModal() {
     }
     updateProfile(safeName, avatarId);
     setOpen(false);
-    await syncName(safeName);
+    enqueueNicknameSync(safeName);
   };
 
   const handleSkip = () => {
@@ -160,7 +149,7 @@ export default function NicknameModal() {
               {(AVATARS.find((a) => a.id === avatarId) ?? AVATARS[0]).emoji}
             </span>
             <h2 id="nickname-title" className="text-xl font-black text-white mb-1">Takma Adını Seç!</h2>
-            <p id="nickname-desc" className="text-sm text-white/50 mb-4">Gerçek adın yerine eğlenceli bir takma ad seç. Skor paylaşımı açıksa bu ad herkese görünür.</p>
+            <p id="nickname-desc" className="text-sm text-white/75 mb-4">Gerçek adın yerine eğlenceli bir takma ad seç. Skor paylaşımı açıksa bu ad herkese görünür.</p>
             <div className="flex flex-wrap justify-center gap-1.5 mb-4" role="radiogroup" aria-label="Avatar seçimi">
               {AVATARS.map((avatar) => (
                 <button
@@ -184,19 +173,18 @@ export default function NicknameModal() {
               ref={inputRef}
               type="text"
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => setName([...event.target.value].slice(0, MAX_NICKNAME_LENGTH).join(''))}
               placeholder="Takma adın..."
               aria-label="Takma adın"
-              maxLength={MAX_NICKNAME_LENGTH}
-              className="w-full px-4 py-3 rounded-xl text-center font-bold text-white text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500/50"
+              className="w-full px-4 py-3 rounded-xl text-center font-bold text-white placeholder:text-white/65 text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500/50"
               style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)' }}
-              onKeyDown={(event) => { if (event.key === 'Enter') void handleSave(); }}
+              onKeyDown={(event) => { if (event.key === 'Enter') handleSave(); }}
             />
             <div className="flex gap-3 mt-5">
-              <button type="button" onClick={handleSkip} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white/50 transition-all hover:bg-white/5" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>
+              <button type="button" onClick={handleSkip} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white/75 transition-all hover:bg-white/5" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>
                 Daha sonra
               </button>
-              <button type="button" onClick={() => void handleSave()} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-purple-500 to-pink-500 shadow-lg shadow-purple-500/25 transition-all hover:shadow-purple-500/40 active:scale-95">
+              <button type="button" onClick={handleSave} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-purple-700 to-pink-700 shadow-lg shadow-purple-500/25 transition-all hover:shadow-purple-500/40 active:scale-95">
                 Kaydet
               </button>
             </div>

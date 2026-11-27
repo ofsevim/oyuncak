@@ -13,6 +13,7 @@ import {
 import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
+import { isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import Leaderboard from '@/components/Leaderboard';
 
 /* ═══════════════════════════════════════════════════════════
@@ -250,7 +251,7 @@ const TetrisGame = () => {
   const movePiece = useCallback(
     (dx: number, dy: number, isSoftDrop = false) => {
       const piece = activePieceRef.current;
-      if (!piece || gameStateRef.current !== 'playing') return;
+      if (!piece || gameStateRef.current !== 'playing' || isGamePaused()) return;
 
       if (!checkCollision(piece.pos.x + dx, piece.pos.y + dy, piece.shape)) {
         if (isSoftDrop && dy > 0) updateScore(scoreRef.current + 1);
@@ -265,7 +266,7 @@ const TetrisGame = () => {
   /* ── Döndür ────────────────────────────────────────────── */
   const rotatePiece = useCallback(() => {
     const piece = activePieceRef.current;
-    if (!piece || gameStateRef.current !== 'playing') return;
+    if (!piece || gameStateRef.current !== 'playing' || isGamePaused()) return;
 
     const rotated = piece.shape[0].map((_, i) => piece.shape.map((row) => row[i]).reverse());
     for (const kick of [0, -1, 1, -2, 2]) {
@@ -284,7 +285,7 @@ const TetrisGame = () => {
   /* ── Sert düşüş ───────────────────────────────────────── */
   const hardDrop = useCallback(() => {
     const piece = activePieceRef.current;
-    if (!piece || gameStateRef.current !== 'playing') return;
+    if (!piece || gameStateRef.current !== 'playing' || isGamePaused()) return;
 
     let newY = piece.pos.y;
     while (!checkCollision(piece.pos.x, newY + 1, piece.shape)) newY++;
@@ -302,7 +303,7 @@ const TetrisGame = () => {
   /* ── Parça tutma ───────────────────────────────────────── */
   const holdCurrentPiece = useCallback(() => {
     const piece = activePieceRef.current;
-    if (!piece || gameStateRef.current !== 'playing') return;
+    if (!piece || gameStateRef.current !== 'playing' || isGamePaused()) return;
     const transition = planHoldTransition({
       currentType: piece.type, heldType: holdPieceTypeRef.current,
       nextType: nextPieceTypeRef.current ?? randomTetromino(),
@@ -320,18 +321,9 @@ const TetrisGame = () => {
 
   /* ── Duraklat / Devam ──────────────────────────────────── */
   const togglePause = useCallback(() => {
+    if (isGamePaused()) return;
     if (gameStateRef.current === 'playing') updateGameState('paused');
     else if (gameStateRef.current === 'paused') updateGameState('playing');
-  }, [updateGameState]);
-
-  useEffect(() => {
-    const pauseWhenHidden = () => {
-      if (document.visibilityState === 'hidden' && gameStateRef.current === 'playing') {
-        updateGameState('paused');
-      }
-    };
-    document.addEventListener('visibilitychange', pauseWhenHidden);
-    return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
   }, [updateGameState]);
 
   /* ── Oyun döngüsü (stabil interval — yalnızca gameState / dropTime değişince yeniden oluşur) */
@@ -347,9 +339,10 @@ const TetrisGame = () => {
   /* ── Klavye ────────────────────────────────────────────── */
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
+      if (shouldIgnoreGameKey(e)) return;
       /* Duraklat kısayolu */
       if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-        if (gameStateRef.current === 'playing' || gameStateRef.current === 'paused') {
+        if (!e.repeat && (gameStateRef.current === 'playing' || gameStateRef.current === 'paused')) {
           e.preventDefault();
           togglePause();
         }

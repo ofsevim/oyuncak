@@ -1,5 +1,5 @@
 import { Play as GardenPlay } from 'lucide-react';
-import { GAME_ACTIVITY_EVENT, isGamePaused } from '@/utils/gameActivity';
+import { GAME_ACTIVITY_EVENT, isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import { isMuted } from '@/utils/soundEffects';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -311,7 +311,7 @@ const PianoGame = () => {
   const handleKeyClick = useCallback(
     (noteStr: string) => {
       /* Melodi dinletilirken tuşları kilitle */
-      if (isPlayingRef.current) return;
+      if (isPlayingRef.current || isGamePaused()) return;
 
       const noteData = ALL_NOTES.find((n) => n.note === noteStr);
       if (!noteData) return;
@@ -374,7 +374,7 @@ const PianoGame = () => {
   /* ── Klavye desteği (e.repeat engeli) ──────────────────── */
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.repeat || shouldIgnoreGameKey(e)) return;
       const note = ALL_NOTES.find((n) => n.key === e.key.toLowerCase());
       if (note) handleKeyClickRef.current(note.note);
     };
@@ -385,7 +385,7 @@ const PianoGame = () => {
   /* ── Melodi dinletme (iptal edilebilir) ────────────────── */
   const playMelody = useCallback(
     async (melody: Melody) => {
-      if (isPlayingRef.current) return;
+      if (isPlayingRef.current || isGamePaused()) return;
       abortRef.current = false;
       setIsPlaying(true);
       isPlayingRef.current = true;
@@ -424,7 +424,7 @@ const PianoGame = () => {
 
   /* ── Kaydı çal (iptal edilebilir) ──────────────────────── */
   const playRecording = useCallback(async () => {
-    if (isPlayingRef.current || recordedNotes.length === 0) return;
+    if (isPlayingRef.current || recordedNotes.length === 0 || isGamePaused()) return;
     abortRef.current = false;
     setIsPlaying(true);
     isPlayingRef.current = true;

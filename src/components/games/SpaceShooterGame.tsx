@@ -1,5 +1,5 @@
 import { Play as GardenPlay, RotateCcw as GardenRestart } from 'lucide-react';
-import { isGamePaused } from '@/utils/gameActivity';
+import { GAME_ACTIVITY_EVENT, isGamePaused, shouldIgnoreGameKey } from '@/utils/gameActivity';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { playSuccessSound, playErrorSound, playNewRecordSound } from '@/utils/soundEffects';
@@ -19,6 +19,7 @@ interface PowerUp { id: number; x: number; y: number; type: 'shield' | 'rapid' |
 
 type GamePhase = 'menu' | 'playing' | 'gameover';
 type Difficulty = 'easy' | 'normal' | 'hard';
+type HorizontalDirection = -1 | 1;
 
 /* ═══════════════════════════════════════════
    CONSTANTS
@@ -27,11 +28,15 @@ const CW = 400;
 const CH = 600;
 const SHIP_W = 40;
 const SHIP_H = 40;
+const SHIP_SPEED = 6;
 const BULLET_SPEED = 8;
+const BOSS_INTERVAL_FRAMES = 1_200; // 20 seconds of active play at 60 physics steps per second.
 const MAX_RENDER_FPS = 60;
 const MAX_PARTICLES = IS_MOBILE ? 120 : 180;
 const CANVAS_DPR_CAP = IS_MOBILE ? 1.5 : 1.75;
 const HUD_UPDATE_FRAMES = 6;
+
+const clampShipX = (x: number) => Math.max(SHIP_W / 2, Math.min(CW - SHIP_W / 2, x));
 
 const DIFFS: Record<Difficulty, { label: string; enemySpeed: number; spawnRate: number; enemyHP: number }> = {
     easy: { label: '🌟 Kolay', enemySpeed: 1.5, spawnRate: 0.015, enemyHP: 1 },
@@ -110,13 +115,15 @@ const SpaceShooterGame = () => {
     const enemyId = useRef(0);
     const particleId = useRef(0);
     const powerUpId = useRef(0);
-    const lastShot = useRef(0);
+    const lastShotFrame = useRef(-Infinity);
     const frameCount = useRef(0);
+    const nextBossFrame = useRef(BOSS_INTERVAL_FRAMES);
     const lastHudFrameRef = useRef(0);
     const emittedScoreRef = useRef(0);
     const diffRef = useRef(DIFFS.normal);
     const keysRef = useRef<Set<string>>(new Set());
-    const touchX = useRef<number | null>(null);
+    const controlPointers = useRef(new Map<number, HorizontalDirection>());
+    const canvasPointer = useRef<{ id: number; x: number } | null>(null);
     const shieldActive = useRef(false);
     const rapidFire = useRef(false);
     const spreadShot = useRef(false);
@@ -155,15 +162,15 @@ const SpaceShooterGame = () => {
     }, [clearSafeTimeout]);
 
     /* ── Spawn enemy ── */
-    const spawnEnemy = useCallback(() => {
+    const spawnEnemy = useCallback((boss = false) => {
         const cfg = diffRef.current;
         const types: Enemy['type'][] = ['basic', 'basic', 'fast', 'tank'];
-        if (frameCount.current % 500 === 0 && frameCount.current > 0) types.push('boss');
-        const type = types[Math.floor(Math.random() * types.length)];
+        const type = boss ? 'boss' : types[Math.floor(Math.random() * types.length)];
         const style = ENEMY_STYLES[type];
+        const margin = Math.max(20, style.w / 2);
         enemies.current.push({
             id: enemyId.current++,
-            x: 20 + Math.random() * (CW - 40),
+            x: margin + Math.random() * (CW - margin * 2),
             y: -style.h,
             hp: type === 'boss' ? 10 : cfg.enemyHP,
             type,
@@ -172,10 +179,9 @@ const SpaceShooterGame = () => {
 
     /* ── Shoot ── */
     const shoot = useCallback(() => {
-        const now = Date.now();
-        const cooldown = rapidFire.current ? 100 : 250;
-        if (now - lastShot.current < cooldown) return;
-        lastShot.current = now;
+        const cooldownFrames = rapidFire.current ? 6 : 15;
+        if (frameCount.current - lastShotFrame.current < cooldownFrames) return;
+        lastShotFrame.current = frameCount.current;
 
         const x = shipX.current;
         if (spreadShot.current) {
@@ -218,18 +224,25 @@ const SpaceShooterGame = () => {
 
         // ── Input ──
         const keys = keysRef.current;
-        const shipSpeed = 6;
-        if (keys.has('ArrowLeft') || keys.has('a')) shipX.current = Math.max(SHIP_W / 2, shipX.current - shipSpeed * step);
-        if (keys.has('ArrowRight') || keys.has('d')) shipX.current = Math.min(CW - SHIP_W / 2, shipX.current + shipSpeed * step);
-        if (touchX.current !== null) {
-            shipX.current = Math.max(SHIP_W / 2, Math.min(CW - SHIP_W / 2, touchX.current));
+        let left = keys.has('arrowleft') || keys.has('a');
+        let right = keys.has('arrowright') || keys.has('d');
+        for (const direction of controlPointers.current.values()) {
+            if (direction < 0) left = true;
+            else right = true;
         }
+        const dx = (Number(right) - Number(left)) * SHIP_SPEED * step;
+        shipX.current = canvasPointer.current?.x ?? clampShipX(shipX.current + dx);
 
         // ── Auto-shoot ──
         shoot();
 
         // ── Spawn ──
-        if (Math.random() < (cfg.spawnRate + levelRef.current * 0.002) * step) spawnEnemy();
+        if (frameCount.current >= nextBossFrame.current) {
+            spawnEnemy(true);
+            nextBossFrame.current += BOSS_INTERVAL_FRAMES;
+        } else if (Math.random() < (cfg.spawnRate + levelRef.current * 0.002) * step) {
+            spawnEnemy();
+        }
 
         // ── Update bullets ──
         bullets.current = bullets.current.filter(b => {
@@ -556,6 +569,7 @@ const SpaceShooterGame = () => {
 
     /* ── Start game ── */
     const startGame = useCallback(() => {
+        if (isGamePaused()) return;
         shipX.current = CW / 2;
         bullets.current = [];
         enemies.current = [];
@@ -565,10 +579,13 @@ const SpaceShooterGame = () => {
         livesRef.current = 3;
         levelRef.current = 1;
         frameCount.current = 0;
+        lastShotFrame.current = -Infinity;
+        nextBossFrame.current = BOSS_INTERVAL_FRAMES;
         lastHudFrameRef.current = 0;
         emittedScoreRef.current = 0;
         keysRef.current.clear();
-        touchX.current = null;
+        controlPointers.current.clear();
+        canvasPointer.current = null;
         lastTimeRef.current = 0;
         lastRenderTimeRef.current = 0;
         physicsAccumulatorRef.current = 0;
@@ -598,45 +615,75 @@ const SpaceShooterGame = () => {
 
     /* ── Keyboard ── */
     useEffect(() => {
-        const down = (e: KeyboardEvent) => { keysRef.current.add(e.key); if (e.key === ' ') e.preventDefault(); };
-        const up = (e: KeyboardEvent) => { keysRef.current.delete(e.key); };
-        const clearInputs = () => {
-            keysRef.current.clear();
-            touchX.current = null;
+        if (phase !== 'playing') return;
+        const down = (e: KeyboardEvent) => {
+            const key = e.key.toLowerCase();
+            if (!['arrowleft', 'arrowright', 'a', 'd'].includes(key) || shouldIgnoreGameKey(e)) return;
+            e.preventDefault();
+            if (!e.repeat) keysRef.current.add(key);
         };
-        const handleVisibility = () => {
-            clearInputs();
-            setIsPageVisible(document.visibilityState !== 'hidden');
+        const up = (e: KeyboardEvent) => { keysRef.current.delete(e.key.toLowerCase()); };
+        const clearKeys = () => { keysRef.current.clear(); };
+        const clearInputs = () => {
+            clearKeys();
+            controlPointers.current.clear();
+            canvasPointer.current = null;
         };
         window.addEventListener('keydown', down);
-        window.addEventListener('keyup', up);
+        window.addEventListener('keyup', up, true);
         window.addEventListener('blur', clearInputs);
-        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener(GAME_ACTIVITY_EVENT, clearInputs);
+        document.addEventListener('focusin', clearKeys);
         return () => {
             window.removeEventListener('keydown', down);
-            window.removeEventListener('keyup', up);
+            window.removeEventListener('keyup', up, true);
             window.removeEventListener('blur', clearInputs);
-            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener(GAME_ACTIVITY_EVENT, clearInputs);
+            document.removeEventListener('focusin', clearKeys);
             clearInputs();
         };
+    }, [phase]);
+
+    useEffect(() => {
+        const handleVisibility = () => setIsPageVisible(document.visibilityState !== 'hidden');
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => document.removeEventListener('visibilitychange', handleVisibility);
     }, []);
 
-    /* ── Touch ── */
-    const handleTouch = (e: React.TouchEvent) => {
-        const rect = canvasRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        if (e.touches && e.touches.length > 0) {
-            touchX.current = (e.touches[0].clientX - rect.left) / canvasScale;
+    /* ── Pointer movement ── */
+    const canvasPosition = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        return clampShipX(((event.clientX - rect.left) / rect.width) * CW);
+    };
+    const startCanvasPointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (phase !== 'playing' || isGamePaused() || event.pointerType === 'mouse' || canvasPointer.current) return;
+        const x = canvasPosition(event);
+        canvasPointer.current = { id: event.pointerId, x };
+        shipX.current = x;
+        event.currentTarget.setPointerCapture(event.pointerId);
+    };
+    const moveCanvasPointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (phase !== 'playing' || isGamePaused()) return;
+        if (event.pointerType === 'mouse') shipX.current = canvasPosition(event);
+        else if (canvasPointer.current?.id === event.pointerId) {
+            canvasPointer.current.x = canvasPosition(event);
+            shipX.current = canvasPointer.current.x;
         }
     };
-    const handleTouchEnd = () => { touchX.current = null; };
-
-    /* ── Mouse ── */
-    const handleMouseMove = (e: React.MouseEvent) => {
-        if (phase !== 'playing') return;
-        const rect = canvasRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        shipX.current = (e.clientX - rect.left) / canvasScale;
+    const endCanvasPointer = (event: React.PointerEvent<HTMLCanvasElement>) => {
+        if (canvasPointer.current?.id === event.pointerId) canvasPointer.current = null;
+    };
+    const nudgeShip = (direction: HorizontalDirection) => {
+        if (phase === 'playing' && !isGamePaused()) shipX.current = clampShipX(shipX.current + direction * SHIP_SPEED);
+    };
+    const startControlPointer = (event: React.PointerEvent<HTMLButtonElement>, direction: HorizontalDirection) => {
+        if (phase !== 'playing' || isGamePaused() || event.button !== 0) return;
+        controlPointers.current.set(event.pointerId, direction);
+        event.currentTarget.setPointerCapture(event.pointerId);
+        nudgeShip(direction);
+    };
+    const endControlPointer = (event: React.PointerEvent<HTMLButtonElement>) => {
+        controlPointers.current.delete(event.pointerId);
     };
 
     /* ═══════════════════════════════════════════
@@ -683,7 +730,7 @@ const SpaceShooterGame = () => {
                     BAŞLA!
                 </motion.button>
 
-                <p className="text-xs text-muted-foreground mt-2">Klavye: ← → veya A D ile hareket, SPACE ile ateş<br />Mobil: Ekrana dokun/tut</p>
+                <p className="text-xs text-muted-foreground mt-2">Gemi otomatik ateş eder. Klavyede ← → veya A ve D ile, fareyle ya da ekrana dokunup sürükleyerek hareket et.</p>
             </motion.div>
         );
     }
@@ -750,11 +797,11 @@ const SpaceShooterGame = () => {
                 ref={canvasRef}
                 width={CW * Math.min(window.devicePixelRatio || 1, CANVAS_DPR_CAP)}
                 height={CH * Math.min(window.devicePixelRatio || 1, CANVAS_DPR_CAP)}
-                onTouchStart={handleTouch}
-                onTouchMove={handleTouch}
-                onTouchEnd={handleTouchEnd}
-                onMouseMove={handleMouseMove}
-                onClick={shoot}
+                onPointerDown={startCanvasPointer}
+                onPointerMove={moveCanvasPointer}
+                onPointerUp={endCanvasPointer}
+                onPointerCancel={endCanvasPointer}
+                onLostPointerCapture={endCanvasPointer}
                 className="rounded-2xl border-2 border-cyan-500/20 touch-none"
                 style={{
                     width: CW * canvasScale,
@@ -766,33 +813,19 @@ const SpaceShooterGame = () => {
 
             {/* Mobile controls */}
             <div className="touch-controls-flex flex gap-4 mt-2 md:hidden">
-                <button type="button" aria-label="Sola git"
-                    onPointerDown={(e) => { e.preventDefault(); keysRef.current.add('ArrowLeft'); }}
-                    onPointerUp={(e) => { e.preventDefault(); keysRef.current.delete('ArrowLeft'); }}
-                    onPointerCancel={() => keysRef.current.delete('ArrowLeft')}
-                    onPointerLeave={() => keysRef.current.delete('ArrowLeft')}
-                    onTouchStart={(e) => { e.preventDefault(); keysRef.current.add('ArrowLeft'); }}
-                    onTouchEnd={(e) => { e.preventDefault(); keysRef.current.delete('ArrowLeft'); }}
-                    onTouchCancel={() => keysRef.current.delete('ArrowLeft')}
-                    className="garden-action-secondary w-16 h-16 rounded-2xl text-2xl flex items-center justify-center active:scale-95 transition-transform touch-none select-none" style={pill}>⬅️</button>
-                <button type="button" aria-label="Ateş et"
-                    onPointerDown={(e) => { e.preventDefault(); keysRef.current.add(' '); }}
-                    onPointerUp={(e) => { e.preventDefault(); keysRef.current.delete(' '); }}
-                    onPointerCancel={() => keysRef.current.delete(' ')}
-                    onPointerLeave={() => keysRef.current.delete(' ')}
-                    onTouchStart={(e) => { e.preventDefault(); keysRef.current.add(' '); }}
-                    onTouchEnd={(e) => { e.preventDefault(); keysRef.current.delete(' '); }}
-                    onTouchCancel={() => keysRef.current.delete(' ')}
-                    className="garden-action-secondary w-20 h-16 rounded-2xl text-2xl flex items-center justify-center active:scale-95 transition-transform touch-none select-none" style={{ ...pill, background: 'rgba(0,212,255,0.3)' }}>🔥</button>
-                <button type="button" aria-label="Sağa git"
-                    onPointerDown={(e) => { e.preventDefault(); keysRef.current.add('ArrowRight'); }}
-                    onPointerUp={(e) => { e.preventDefault(); keysRef.current.delete('ArrowRight'); }}
-                    onPointerCancel={() => keysRef.current.delete('ArrowRight')}
-                    onPointerLeave={() => keysRef.current.delete('ArrowRight')}
-                    onTouchStart={(e) => { e.preventDefault(); keysRef.current.add('ArrowRight'); }}
-                    onTouchEnd={(e) => { e.preventDefault(); keysRef.current.delete('ArrowRight'); }}
-                    onTouchCancel={() => keysRef.current.delete('ArrowRight')}
-                    className="garden-action-secondary w-16 h-16 rounded-2xl text-2xl flex items-center justify-center active:scale-95 transition-transform touch-none select-none" style={pill}>➡️</button>
+                {([
+                    { direction: -1, label: 'Sola git', icon: '⬅️' },
+                    { direction: 1, label: 'Sağa git', icon: '➡️' },
+                ] as const).map(({ direction, label, icon }) => (
+                    <button key={direction} type="button" aria-label={label}
+                        onPointerDown={(event) => startControlPointer(event, direction)}
+                        onPointerUp={endControlPointer}
+                        onPointerCancel={endControlPointer}
+                        onLostPointerCapture={endControlPointer}
+                        onClick={(event) => { if (event.detail === 0) nudgeShip(direction); }}
+                        className="garden-action-secondary w-16 h-16 rounded-2xl text-2xl flex items-center justify-center active:scale-95 transition-transform touch-none select-none"
+                        style={pill}>{icon}</button>
+                ))}
             </div>
 
             {/* Bottom controls */}

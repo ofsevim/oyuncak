@@ -7,71 +7,7 @@ import { getHighScore, saveHighScoreObj } from '@/utils/highScores';
 import { fireConfetti } from '@/utils/confettiUtil';
 import { useSafeTimeouts } from '@/hooks/useSafeTimeouts';
 import Leaderboard from '@/components/Leaderboard';
-
-import { CATEGORIES } from '@/data/categories';
-
-const QUESTION_TEMPLATES = [
-  { hint: 'Hangisi hayvan değil?', category: 'animals' },
-  { hint: 'Hangisi araç değil?', category: 'vehicles' },
-  { hint: 'Hangisi meyve değil?', category: 'fruits' },
-  { hint: 'Hangisi renk değil?', category: 'colors' },
-  { hint: 'Hangisi sebze değil?', category: 'vegetables' },
-  { hint: 'Hangisi müzik aleti değil?', category: 'instruments' },
-  { hint: 'Hangisi hava durumu ile ilgili değil?', category: 'weather' },
-  { hint: 'Hangisi spor aleti/topu değil?', category: 'sports' },
-  { hint: 'Hangisi deniz canlısı değil?', category: 'seaCreatures' },
-  { hint: 'Hangisi tatlı/yemek değil?', category: 'food' },
-  { hint: 'Hangisi okul veya çizim eşyası değil?', category: 'school' },
-  { hint: 'Hangisi bitki değil?', category: 'trees' },
-  { hint: 'Hangisi kıyafet değil?', category: 'clothes' },
-  { hint: 'Hangisi gökyüzü/uzay ile ilgili değil?', category: 'sky' },
-  { hint: 'Hangisi böcek değil?', category: 'insects' },
-  { hint: 'Hangisi kışla/soğukla ilgili değil?', category: 'cold' },
-  { hint: 'Hangisi plajda görülmez?', category: 'beach' },
-  { hint: 'Hangisi meslek değil?', category: 'jobs' },
-  { hint: 'Hangisi kahvaltıda yenmez?', category: 'breakfast' },
-  { hint: 'Hangisi hayali bir karakter/canlı değil?', category: 'mythical' },
-  { hint: 'Hangisi vücudumuzun bir parçası değil?', category: 'bodyParts' },
-  { hint: 'Hangisi oyuncak değil?', category: 'toys' }
-];
-
-interface Round { items: { id: string; emoji: string }[]; oddOne: string; hint: string }
-
-function generateDynamicRounds(isHardMode: boolean): Round[] {
-  const templates = shuffleArray([...QUESTION_TEMPLATES]);
-  const generatedRounds: Round[] = [];
-
-  // Sabit sayıda (örn. 15) soru oynatalım
-  const roundCount = Math.min(15, templates.length);
-
-  for (let i = 0; i < roundCount; i++) {
-    const template = templates[i];
-    const targetEmojis = CATEGORIES[template.category].items;
-    const count = isHardMode ? 6 : 4;
-
-    // Doğru kategoriye ait şıkları seç
-    const validEmojis = shuffleArray([...targetEmojis]).slice(0, count - 1);
-
-    // Yanlış şıkkı (istenen cevap) farklı bir kategoriden seç
-    const allOtherEmojis = Object.entries(CATEGORIES)
-      .filter(([key]) => key !== template.category)
-      .flatMap(([, catData]) => catData.items)
-      .filter(emoji => !targetEmojis.includes(emoji)); // Kazara aynı emojiyi seçmemek için
-
-    const invalidEmoji = shuffleArray(allOtherEmojis)[0];
-
-    // Tüm şıkları birleştirip karıştır
-    const items = validEmojis.map((emoji, index) => ({ id: `valid_${index}`, emoji }));
-    items.push({ id: 'odd_one', emoji: invalidEmoji });
-
-    generatedRounds.push({
-      items: shuffleArray(items),
-      oddOne: 'odd_one',
-      hint: template.hint
-    });
-  }
-  return generatedRounds;
-}
+import { generateDynamicRounds, type Round } from './oddOneOutLogic';
 
 const PRAISE = ['Harika! 🌟', 'Süper! ⭐', 'Mükemmel! 💫', 'Bravo! 🎯', 'Aferin! 🏆', 'Şahane! 🎉'];
 
@@ -101,7 +37,7 @@ const pill: React.CSSProperties = {
    COMPONENT
    ═══════════════════════════════════════════ */
 const OddOneOutGame = () => {
-  const [shuffledRounds, setShuffledRounds] = useState<{ items: { id: string, emoji: string }[], oddOne: string, hint: string }[]>([]);
+  const [shuffledRounds, setShuffledRounds] = useState<Round[]>([]);
   const [currentRoundIndex, setCurrentRoundIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState(false);

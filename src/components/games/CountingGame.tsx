@@ -76,7 +76,7 @@ const CountingGame = () => {
   const floatIdRef = useRef(0);
   const fieldRef = useRef<HTMLDivElement>(null);
   const timeLeftRef = useRef<number>(0);
-  useEffect(() => { timeLeftRef.current = timeLeft; }, [timeLeft]);
+  const roundResolved = useRef(false);
 
   const config = DIFFS[difficulty];
 
@@ -128,13 +128,16 @@ const CountingGame = () => {
     lastEmojiRef.current = newEmoji;
     setCount(newCount);
     setEmoji(newEmoji);
+    roundResolved.current = false;
     setShowResult(null);
     setClickedItems(new Set());
+    setFloatingTexts([]);
     setShakeBtn(null);
     setCorrectHint(false);
     setPraiseText('');
     setShowCelebration(false);
-    if (config.timer > 0) setTimeLeft(config.timer);
+    timeLeftRef.current = config.timer;
+    setTimeLeft(config.timer);
 
     setItemPositions(generatePositions(newCount));
 
@@ -160,17 +163,17 @@ const CountingGame = () => {
       return;
     }
     const id = safeInterval(() => {
-      const tl = timeLeftRef.current;
-      if (tl <= 1) {
+      if (roundResolved.current) return;
+      timeLeftRef.current -= 1;
+      setTimeLeft(timeLeftRef.current);
+      if (timeLeftRef.current === 0) {
         // Side effects outside the updater — React 18 Strict Mode safe
+        roundResolved.current = true;
         playErrorSound();
         setStreak(0);
         setTotal(p => p + 1);
         setShowResult('wrong');
         safeTimeout(setupRound, 1800);
-        setTimeLeft(0);
-      } else {
-        setTimeLeft(tl - 1);
       }
     }, 1000);
     return () => clearSafeInterval(id);
@@ -178,7 +181,7 @@ const CountingGame = () => {
 
   /* ── Click on an item to count it ── */
   const handleItemClick = (itemId: number) => {
-    if (showResult || clickedItems.has(itemId)) return;
+    if (roundResolved.current || clickedItems.has(itemId)) return;
     playPopSound();
 
     // Yeni set'i senkron türet (stale closure'a düşmeden), sayacı buradan al
@@ -197,7 +200,8 @@ const CountingGame = () => {
 
   /* ── Guess handler ── */
   const handleGuess = (guess: number) => {
-    if (showResult) return;
+    if (roundResolved.current) return;
+    roundResolved.current = true;
     setTotal(p => p + 1);
 
     if (guess === count) {
@@ -216,7 +220,6 @@ const CountingGame = () => {
       fireConfetti({ particleCount: 80, spread: 70, origin: { y: 0.6 }, colors: ['#c4b5fd', '#fbcfe8', '#a7f3d0', '#fde68a'] });
       if (newStreak % 5 === 0) playLevelUpSound();
       checkAndSave(newScore);
-      clearAll();
       safeTimeout(setupRound, 2200);
     } else {
       /* ── WRONG ── */
@@ -226,7 +229,6 @@ const CountingGame = () => {
       setShakeBtn(guess);
       setCorrectHint(true);
       safeTimeout(() => setShakeBtn(null), 600);
-      clearAll();
       safeTimeout(setupRound, 2500);
     }
   };

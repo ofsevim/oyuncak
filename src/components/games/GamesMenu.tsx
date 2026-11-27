@@ -1,4 +1,5 @@
 import { forwardRef, lazy, Suspense, useEffect, useState, memo, type ComponentType, type LazyExoticComponent } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Brain, Gamepad2, Flame, Star, Zap, Volume2, VolumeX } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -11,6 +12,15 @@ import GameControls from '@/components/GameControls';
 import GameWorkspace from './GameWorkspace';
 import GameArtwork from './GameArtwork';
 import { isGameRouteId, type GameRouteId } from '@/constants/gameIds';
+import { GAME_ACTIVITY_EVENT, isGamePaused } from '@/utils/gameActivity';
+import { logger } from '@/lib/logger';
+
+const gameScreen = registerPlugin<{ setKeepAwake(options: { enabled: boolean }): Promise<void> }>('GameScreen');
+
+function setKeepAwake(enabled: boolean) {
+  void gameScreen.setKeepAwake({ enabled })
+    .catch((err) => logger.warn('Android keep-awake update failed', { err: String(err) }));
+}
 
 const modules = import.meta.glob([
   './*.tsx',
@@ -69,6 +79,19 @@ const GamesMenu = () => {
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [age, setAge] = useState('all');
   useEffect(() => { if (activeGame !== 'menu') remember(activeGame); }, [activeGame, remember]);
+
+  useEffect(() => {
+    if (activeGame === 'menu' || Capacitor.getPlatform() !== 'android') return;
+    const update = () => setKeepAwake(!isGamePaused());
+    update();
+    window.addEventListener(GAME_ACTIVITY_EVENT, update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.removeEventListener(GAME_ACTIVITY_EVENT, update);
+      document.removeEventListener('visibilitychange', update);
+      setKeepAwake(false);
+    };
+  }, [activeGame]);
 
   useEffect(() => {
     setSoundProfile(activeGame === 'menu' ? undefined : activeGame);

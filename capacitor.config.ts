@@ -23,9 +23,10 @@ const config: CapacitorConfig = {
       showSpinner: false,
       androidScaleType: 'CENTER_CROP',
     },
-    StatusBar: {
-      style: 'LIGHT',
-      backgroundColor: '#0f1219',
+    SystemBars: {
+      style: 'DARK',
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
     },
   },
 };

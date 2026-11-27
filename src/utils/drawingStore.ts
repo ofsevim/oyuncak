@@ -6,6 +6,16 @@ export interface SavedDrawing {
   name: string;
 }
 
+interface StoredImage {
+  bytes: ArrayBuffer;
+  type: string;
+}
+
+type StoredDrawing = Omit<SavedDrawing, 'blob' | 'thumbnail'> & {
+  blob: Blob | StoredImage;
+  thumbnail: Blob | StoredImage;
+};
+
 const LEGACY_KEY = 'oyuncak-drawings';
 const DATABASE = 'oyuncak-drawings-v1';
 const STORE = 'drawings';
@@ -55,6 +65,27 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: match[1] });
 }
 
+async function encodeImage(blob: Blob): Promise<StoredImage> {
+  const bytes = typeof blob.arrayBuffer === 'function'
+    ? await blob.arrayBuffer()
+    : await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+  return { bytes, type: blob.type };
+}
+
+async function encodeDrawing(drawing: SavedDrawing): Promise<StoredDrawing> {
+  const [blob, thumbnail] = await Promise.all([encodeImage(drawing.blob), encodeImage(drawing.thumbnail)]);
+  return { ...drawing, blob, thumbnail };
+}
+
+function restoreImage(image: Blob | StoredImage): Blob {
+  return image instanceof Blob ? image : new Blob([image.bytes], { type: image.type });
+}
+
 async function thumbnail(blob: Blob): Promise<Blob> {
   if (typeof document === 'undefined') return blob;
   const url = URL.createObjectURL(blob);
@@ -83,7 +114,7 @@ async function migrateLegacy(): Promise<void> {
   if (!raw) return;
   const parsed: unknown = JSON.parse(raw);
   if (!Array.isArray(parsed)) throw new Error('Eski çizimler okunamadı; orijinal kayıtlar korunuyor.');
-  const drawings: SavedDrawing[] = [];
+  const drawings: StoredDrawing[] = [];
   const remaining: unknown[] = [];
   for (const [index, value] of parsed.entries()) {
     if (!value || typeof value.id !== 'string' || typeof value.dataUrl !== 'string' ||
@@ -93,7 +124,7 @@ async function migrateLegacy(): Promise<void> {
     }
     try {
       const blob = dataUrlToBlob(value.dataUrl);
-      drawings.push({ id: `legacy-${value.id}-${index}`, blob, thumbnail: await thumbnail(blob), createdAt: value.createdAt, name: value.name });
+      drawings.push(await encodeDrawing({ id: `legacy-${value.id}-${index}`, blob, thumbnail: await thumbnail(blob), createdAt: value.createdAt, name: value.name }));
     } catch { remaining.push(value); }
   }
   const db = await openDatabase();
@@ -123,11 +154,16 @@ async function ready(): Promise<IDBDatabase> {
 
 export async function getDrawings(): Promise<SavedDrawing[]> {
   const db = await ready();
-  return new Promise((resolve, reject) => {
+  const drawings = await new Promise<StoredDrawing[]>((resolve, reject) => {
     const request = db.transaction(STORE).objectStore(STORE).getAll();
-    request.onsuccess = () => resolve((request.result as SavedDrawing[]).sort((a, b) => b.createdAt - a.createdAt));
+    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+  return drawings.map((drawing) => ({
+    ...drawing,
+    blob: restoreImage(drawing.blob),
+    thumbnail: restoreImage(drawing.thumbnail),
+  })).sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export async function saveDrawing(dataUrl: string, name: string): Promise<SavedDrawing> {
@@ -135,6 +171,8 @@ export async function saveDrawing(dataUrl: string, name: string): Promise<SavedD
   const drawing: SavedDrawing = {
     id: typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join(''), blob, thumbnail: await thumbnail(blob), createdAt: Date.now(), name,
   };
+  // IndexedDB implementations can store these bytes even when persisting Blobs fails.
+  const stored = await encodeDrawing(drawing);
   const db = await ready();
   const transaction = db.transaction(STORE, 'readwrite');
   const done = complete(transaction);
@@ -143,7 +181,7 @@ export async function saveDrawing(dataUrl: string, name: string): Promise<SavedD
   const count = store.count();
   count.onsuccess = () => {
     if (count.result >= MAX_DRAWINGS) { full = true; transaction.abort(); }
-    else store.add(drawing);
+    else store.add(stored);
   };
   try { await done; } catch {
     throw new Error(full

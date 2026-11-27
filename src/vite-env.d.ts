@@ -22,3 +22,7 @@ declare module 'canvas-confetti' {
   function confetti(options?: Options): Promise<undefined> | null;
   export default confetti;
 }
+declare module 'virtual:battle-city-page' {
+  const path: string;
+  export default path;
+}

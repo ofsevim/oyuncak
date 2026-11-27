@@ -3,8 +3,9 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 import { loadTsModule } from '../helpers/load-ts-module.mjs';
 
+const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8181').split(':');
 const env = await initializeTestEnvironment({ projectId: 'demo-oyuncak', firestore: {
-  rules: await readFile('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8181,
+  rules: await readFile('firestore.rules', 'utf8'), host, port: Number(port),
 } });
 const owner = env.authenticatedContext('owner').firestore();
 const stranger = env.authenticatedContext('stranger').firestore();
@@ -64,8 +65,8 @@ try {
   await env.withSecurityRulesDisabled(async (context) => {
     await updateDoc(profile(context.firestore()), { updatedAt: Timestamp.fromMillis(Date.now() - 5_000) });
   });
-  await assertFails(updateDoc(profile(owner), { name: 'x'.repeat(31), updatedAt: serverTimestamp() }));
-  await assertSucceeds(updateDoc(profile(owner), { name: 'Güncel Rumuz', updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(profile(owner), { name: '🐱'.repeat(21), updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(profile(owner), { name: '🐱'.repeat(20), updatedAt: serverTimestamp() }));
   await assertSucceeds(deleteDoc(profile(owner)));
   console.log('PASS Firestore emulator: ownership, score validation, cadence, private profiles and deletion');
 } finally { await env.cleanup(); }

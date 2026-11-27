@@ -18,7 +18,6 @@ const DrawingCanvas = () => {
   /* ── Ref'ler ── */
   const fabricCanvasRef = useRef<HTMLCanvasElement>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
 
   /* ── State ── */
@@ -31,8 +30,9 @@ const DrawingCanvas = () => {
   const [showGallery, setShowGallery] = useState(false);
   const [showSaveToast, setShowSaveToast] = useState(false);
   const [clearAnim, setClearAnim] = useState(false);
-  const [canvasW, setCanvasW] = useState(620);
-  const [canvasH, setCanvasH] = useState(420);
+  const [{ width: canvasW, height: canvasH }] = useState(() => window.innerWidth >= 1024
+    ? { width: 800, height: 600 }
+    : { width: 400, height: 600 });
   const [isStickering, setIsStickering] = useState(false);
   const [undoLen, setUndoLen] = useState(0);
 
@@ -42,7 +42,6 @@ const DrawingCanvas = () => {
   const undoStackRef = useRef<ImageData[]>([]);
   const rainbowIdxRef = useRef(0);
   const isStickeringRef = useRef(false);
-  const canvasInitializedRef = useRef(false);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -68,32 +67,8 @@ const DrawingCanvas = () => {
     return `url("data:image/svg+xml,${svg}") ${c} ${c}, crosshair`;
   }, [brushSize, activeColor, isRainbow]);
 
-  /* ═══════ Canvas Boyutlandırma ═══════ */
-
-  useEffect(() => {
-    const update = () => {
-      if (!containerRef.current) return;
-      const isDesktop = window.innerWidth >= 1024;
-      if (isDesktop) {
-        const w = Math.min(containerRef.current.clientWidth - 16, 1000);
-        const h = window.innerHeight * 0.8;
-        setCanvasW(w);
-        setCanvasH(h);
-      } else {
-        const w = Math.min(containerRef.current.clientWidth - 16, 400);
-        const h = Math.min(window.innerHeight * 0.75, 600);
-        setCanvasW(w);
-        setCanvasH(h);
-      }
-    };
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-
   /* ═══════ Fabric Canvas (sticker katmanı) ═══════ */
 
-  // İlk init — sadece bir kez
   useEffect(() => {
     if (!fabricCanvasRef.current) return;
     const canvas = new FabricCanvas(fabricCanvasRef.current, {
@@ -104,6 +79,8 @@ const DrawingCanvas = () => {
       selection: true,
       allowTouchScrolling: false,
     });
+    // Both layers resize visually while the drawing's pixel grid stays fixed.
+    canvas.setDimensions({ width: '100%', height: '100%' }, { cssOnly: true });
     // Fabric.js mouse:wheel zoom'unu engelle
     canvas.on('mouse:wheel', (opt) => {
       opt.e.preventDefault();
@@ -113,22 +90,9 @@ const DrawingCanvas = () => {
     return () => {
       canvas.dispose();
     };
-    // Bilerek sadece mount'ta çalışır — boyut güncelleme ayrı effect'te
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canvasW, canvasH]);
 
-  // Fabric boyut güncelleme
-  useEffect(() => {
-    if (!fabricCanvas) return;
-    try {
-      fabricCanvas.setDimensions({ width: canvasW, height: canvasH });
-      fabricCanvas.renderAll();
-    } catch {
-      // Canvas dispose edilmişse sessizce geç
-    }
-  }, [canvasW, canvasH, fabricCanvas]);
-
-  /* ═══════ Çizim Canvas'ı Init & Resize ═══════ */
+  /* ═══════ Çizim Canvas'ı ═══════ */
 
   useEffect(() => {
     const c = drawCanvasRef.current;
@@ -136,31 +100,8 @@ const DrawingCanvas = () => {
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
-    if (!canvasInitializedRef.current) {
-      // İlk açılış: beyaz arka plan
-      c.width = canvasW;
-      c.height = canvasH;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvasW, canvasH);
-      canvasInitializedRef.current = true;
-    } else {
-      // Boyut değişimi: mevcut çizimi koru
-      const temp = document.createElement('canvas');
-      temp.width = c.width;
-      temp.height = c.height;
-      const tempCtx = temp.getContext('2d');
-      if (tempCtx) tempCtx.drawImage(c, 0, 0);
-
-      c.width = canvasW;
-      c.height = canvasH;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, canvasW, canvasH);
-      ctx.drawImage(temp, 0, 0, temp.width, temp.height, 0, 0, canvasW, canvasH);
-
-      // Boyut değişince undo stack geçersizleşir — temizle
-      undoStackRef.current = [];
-      setUndoLen(0);
-    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvasW, canvasH);
   }, [canvasW, canvasH]);
 
   /* ═══════ Canvas üzerinde wheel/pinch zoom engelleme ═══════ */
@@ -417,7 +358,7 @@ const DrawingCanvas = () => {
     // 2. Sticker katmanı
     if (fabricCanvas) {
       const fabricEl = fabricCanvas.getElement() as HTMLCanvasElement;
-      mCtx.drawImage(fabricEl, 0, 0);
+      mCtx.drawImage(fabricEl, 0, 0, canvasW, canvasH);
     }
 
     return mergeCanvas.toDataURL('image/png', 1);
@@ -631,6 +572,7 @@ const DrawingCanvas = () => {
                 className={`w-11 h-11 flex items-center justify-center rounded-lg bg-white/5 border border-white/10 text-muted-foreground hover:bg-white/10 transition-all ${undoLen === 0 ? 'opacity-20 cursor-not-allowed' : 'active:scale-95 cursor-pointer'
                   }`}
                 title="Geri Al"
+                aria-label="Geri Al"
               >
                 <Undo className="w-4 h-4" />
               </button>
@@ -638,6 +580,7 @@ const DrawingCanvas = () => {
                 onClick={handleClear}
                 className="w-11 h-11 flex items-center justify-center rounded-lg bg-red-500/10 border border-red-500/20 text-red-100 hover:bg-red-500/20 transition-all active:scale-95 cursor-pointer"
                 title="Temizle"
+                aria-label="Temizle"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -697,6 +640,7 @@ const DrawingCanvas = () => {
                   : 'bg-white/5 text-muted-foreground border border-white/10 hover:bg-white/10'
                   }`}
                 title="Sticker'ları Düzenle"
+                aria-label="Sticker'ları Düzenle"
               >
                 <svg viewBox="0 0 24 24" fill="none" className="w-5 h-5" stroke="currentColor" strokeWidth="2.5">
                   <path d="M5 12l5 5L20 7" strokeLinecap="round" strokeLinejoin="round" />
@@ -708,6 +652,7 @@ const DrawingCanvas = () => {
                   onClick={deleteActiveSticker}
                   className="w-11 h-11 flex items-center justify-center rounded-lg bg-red-500/20 text-red-100 border border-red-500/30 hover:bg-red-500/30 transition-all active:scale-95 cursor-pointer"
                   title="Seçili Sticker'ı Sil"
+                  aria-label="Seçili Sticker'ı Sil"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -723,6 +668,7 @@ const DrawingCanvas = () => {
             />
             <input
               type="range"
+              aria-label="Fırça boyutu"
               min="2"
               max="50"
               value={brushSize}
@@ -737,6 +683,7 @@ const DrawingCanvas = () => {
               onClick={handleDownload}
               className="w-11 h-11 flex items-center justify-center rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 hover:bg-blue-500/20 transition-all active:scale-95 cursor-pointer"
               title="İndir"
+              aria-label="İndir"
             >
               <Download className="w-4 h-4 lg:w-5 lg:h-5" />
             </button>
@@ -747,6 +694,7 @@ const DrawingCanvas = () => {
               }}
               className="w-11 h-11 flex items-center justify-center rounded-xl bg-primary/20 text-primary border border-primary/30 hover:bg-primary/30 transition-all active:scale-95 cursor-pointer"
               title="Galerim"
+              aria-label="Galerim"
             >
               <Image className="w-4 h-4 lg:w-5 lg:h-5" />
             </button>
@@ -766,24 +714,24 @@ const DrawingCanvas = () => {
          ══════════════════════════ */}
       <section aria-label="Çizim alanı" className="relative z-10 flex-1 w-full flex flex-col items-center gap-6 order-2">
         <motion.div
-          ref={containerRef}
-          className="w-full flex justify-center relative touch-none"
+          className="w-full flex justify-center relative touch-none px-2"
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.1 }}
         >
           <div
             ref={canvasWrapperRef}
-            className="bg-white shadow-2xl relative"
+            className="bg-white shadow-2xl relative w-full"
             style={{
               borderRadius: 24,
-              width: canvasW,
-              height: canvasH,
+              width: `min(100%, ${75 * canvasW / canvasH}vh)`,
+              maxWidth: canvasW,
               touchAction: 'none',
               boxShadow:
                 '0 30px 60px rgba(0,0,0,0.3), inset 0 0 0 1px rgba(0,0,0,0.05)',
             }}
           >
+            <div aria-hidden="true" style={{ paddingTop: `${100 * canvasH / canvasW}%` }} />
             {/* Temizleme animasyonu */}
             <AnimatePresence>
               {clearAnim && (
@@ -800,6 +748,8 @@ const DrawingCanvas = () => {
             {/* Çizim katmanı */}
             <canvas
               ref={drawCanvasRef}
+              width={canvasW}
+              height={canvasH}
               className="absolute inset-0 w-full h-full rounded-[24px]"
               style={{ touchAction: 'none', cursor: cursorStyle, zIndex: 1 }}
               onPointerDown={handlePointerDown}

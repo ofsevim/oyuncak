@@ -1,4 +1,4 @@
-export const CATEGORIES: Record<string, { label: string; icon: string; items: string[] }> = {
+export const CATEGORIES = {
     animals: { label: 'Hayvanlar', icon: '🐾', items: ['🐕', '🐈', '🐰', '🦁', '🐯', '🦒', '🐘', '🐻', '🦊', '🐷', '🐸', '🐒', '🦍', '🦏', '🦛', '🐪', '🦓', '🐿️'] },
     vehicles: { label: 'Araçlar', icon: '🚙', items: ['🚗', '✈️', '🚂', '🚀', '🚢', '🚁', '🚲', '🛵', '🚓', '🚑', '🚒', '🚜', '🛶'] },
     fruits: { label: 'Meyveler', icon: '🍎', items: ['🍎', '🍌', '🍇', '🍊', '🍓', '🍉', '🍍', '🥭', '🍒', '🍑', '🥝', '🥥', '🍈'] },
@@ -13,12 +13,12 @@ export const CATEGORIES: Record<string, { label: string; icon: string; items: st
     trees: { label: 'Ağaç/Bitki', icon: '🌲', items: ['🌲', '🌳', '🌴', '🎍', '🎋', '🌵', '🌱', '🌿', '☘️'] },
     clothes: { label: 'Kıyafetler', icon: '👕', items: ['👕', '👖', '👗', '🩳', '🧦', '🧣', '🧤', '🧥', '👚', '👔', '👘'] },
     sky: { label: 'Gökyüzü', icon: '⭐', items: ['🌙', '⭐', '☀️', '☁️', '🪐', '☄️'] },
-    insects: { label: 'Böcekler', icon: '🐞', items: ['🐝', '🦋', '🐞', '🐛', '🐜', '🕷️', '🦗', '🦟'] },
+    insects: { label: 'Böcekler', icon: '🐞', items: ['🐝', '🦋', '🐞', '🐛', '🐜', '🪲', '🦗', '🦟'] },
     cold: { label: 'Kışlık', icon: '⛄', items: ['❄️', '☃️', '🌨️', '🧊', '🐧', '🎿', '🏂'] },
     beach: { label: 'Yazlık/Plaj', icon: '🏖️', items: ['🏖️', '🏝️', '⛱️', '🐚', '🦀', '🏄', '🩱'] },
     jobs: { label: 'Meslekler', icon: '👷', items: ['👨‍⚕️', '👮', '👨‍🚒', '👨‍🏫', '👨‍🍳', '👷', '👨‍🚀', '👨‍💼', '👨‍🔬', '👨‍🌾'] },
     breakfast: { label: 'Kahvaltılık', icon: '🍳', items: ['🧀', '🥚', '🥛', '🍞', '🥞', '🍳', '🧈', '🥓', '🍯'] },
     mythical: { label: 'Hayali Canlı', icon: '🐉', items: ['🦄', '🐉', '🧚', '🧝', '🧜‍♀️', '🦸', '🦹', '👼'] },
     bodyParts: { label: 'Vücudumuz', icon: '👁️', items: ['👁️', '👂', '👃', '🦷', '👅', '🦵', '🦶', '🧠', '🦴'] },
-    toys: { label: 'Oyuncaklar', icon: '🧸', items: ['🧸', '🪀', '🪁', '🚗', '🎎', '🧩', '🎮', '🚂'] }
-};
+    toys: { label: 'Oyuncaklar', icon: '🧸', items: ['🧸', '🪀', '🪁', '🎎', '🧩', '🎮', '🪆'] }
+} satisfies Record<string, { label: string; icon: string; items: string[] }>;

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import legacy from "@vitejs/plugin-legacy";
 import { PAGE_ROUTES, getPageMetadata } from './src/data/pageMetadata.ts';
 import { REQUIRED_FIREBASE_KEYS } from './src/lib/envKeys.ts';
+import { battleCityPlugin } from './scripts/battle-city-build.ts';
 
 function routeMetadataPlugin(publicUrl: string): Plugin {
   let basePath = '/';
@@ -67,7 +68,7 @@ function swVersionPlugin(): Plugin {
  * dist/precache-manifest.json üretir. Service Worker bunu install aşamasında
  * okuyup tüm uygulama asset'lerini önbelleğe alır → ilk açılıştan sonra tam offline.
  */
-function precacheManifestPlugin(): Plugin {
+function precacheManifestPlugin(extraAssets: readonly string[]): Plugin {
   let basePath = "/";
   let outputDir = '';
   return {
@@ -88,20 +89,7 @@ function precacheManifestPlugin(): Plugin {
         .map((f) => `${basePath}assets/${f}`)
         .sort();
 
-      const addPublicAssets = (relative: string) => {
-        const directory = path.join(distDir, relative);
-        if (!fs.existsSync(directory)) return;
-        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-          const child = `${relative}/${entry.name}`;
-          if (entry.isDirectory()) {
-            if (!entry.name.startsWith('jasmine')) addPublicAssets(child);
-          } else if (/\.(?:html|js|css|png|webp|ogg|ttf)$/.test(entry.name)) {
-            assets.push(`${basePath}${child}`);
-          }
-        }
-      };
-      addPublicAssets('games/battlecity');
-      addPublicAssets('coloring');
+      assets.push(...extraAssets.map((asset) => basePath + asset));
 
       fs.writeFileSync(
         path.join(distDir, "precache-manifest.json"),
@@ -176,6 +164,7 @@ export default defineConfig(({ mode, command }) => {
   }
   const publicUrl = (values.VITE_PUBLIC_URL || 'https://oyuncak.app').replace(/\/$/, '');
   if (!/^https?:\/\//.test(publicUrl)) throw new Error('VITE_PUBLIC_URL http veya https ile başlamalıdır.');
+  const extraPrecacheAssets: string[] = [];
   return ({
   server: {
     host: "::",
@@ -235,7 +224,8 @@ export default defineConfig(({ mode, command }) => {
     react(),
     legacyCspPlugin(),
     swVersionPlugin(),
-    precacheManifestPlugin(),
+    battleCityPlugin((asset) => extraPrecacheAssets.push(asset)),
+    precacheManifestPlugin(extraPrecacheAssets),
     routeMetadataPlugin(publicUrl),
     legacy({
       targets: [

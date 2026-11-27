@@ -26,6 +26,7 @@ export async function run() {
         commit: () => globalThis.__scoreDeletionTest.commit(),
       });
       const unexpected = () => { throw new Error('Unexpected Firebase call'); };
+      export class Timestamp {}
       export { unexpected as collection, unexpected as getDoc, unexpected as getDocs,
         unexpected as limit, unexpected as orderBy, unexpected as query,
         unexpected as runTransaction, unexpected as serverTimestamp, unexpected as setDoc };`,
