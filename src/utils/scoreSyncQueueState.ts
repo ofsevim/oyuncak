@@ -4,6 +4,9 @@ const MAX_SCORE = 9_999_999;
 const GAME_SCORE_CAPS: Readonly<Record<string, number>> = {
   '2048': 500_000,
   maze: 25_000,
+  'letter-hunt': 200,
+  clock: 400,
+  'slide-puzzle': 1_180,
   'memory-3x3': 10_000,
   'memory-4x4': 10_000,
   'memory-5x5': 10_000,

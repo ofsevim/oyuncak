@@ -35,7 +35,7 @@ service cloud.firestore {
         'shapematch', 'simonsays', 'codingturtle', 'spaceshooter',
         'memory-3x3', 'memory-4x4', 'memory-5x5', 'memory-6x6',
         'connect-four', 'word-search', 'color-sort', 'brick-breaker',
-        'maze'
+        'maze', 'letter-hunt', 'clock', 'slide-puzzle'
       ];
     }
 

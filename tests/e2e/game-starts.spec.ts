@@ -13,6 +13,8 @@ const activeSelectors: Record<string,string> = {
   spaceshooter:'.garden-game-content canvas', 'connect-four':'button[aria-label="1. sütuna taş bırak"]',
   'word-search':'button[aria-label^="1. satır"]', 'color-sort':'button[aria-label^="1. tüp:"]',
   'brick-breaker':'.garden-game-content canvas', maze:'[aria-label="Labirent tahtası"]',
+  'letter-hunt':'button[aria-label^="1. seçenek:"]', clock:'button[aria-label^="1. seçenek:"]',
+  'slide-puzzle':'[aria-label="Kaydırmalı yapboz tahtası"]',
 };
 
 test.beforeEach(async ({ context }) => {

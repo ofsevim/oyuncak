@@ -3,6 +3,9 @@ const MAX_NICKNAME_LENGTH = 20;
 const GAME_SCORE_CAPS = {
   '2048': 500_000,
   maze: 25_000,
+  'letter-hunt': 200,
+  clock: 400,
+  'slide-puzzle': 1_180,
   'memory-3x3': 10_000,
   'memory-4x4': 10_000,
   'memory-5x5': 10_000,
@@ -17,7 +20,7 @@ export const SCORE_GAME_IDS = new Set([
   'balloon-pop', 'basketball', 'piano', 'math', 'counting', 'oddoneout',
   'shapematch', 'simonsays', 'codingturtle', 'spaceshooter',
   'memory-3x3', 'memory-4x4', 'memory-5x5', 'memory-6x6',  'connect-four', 'word-search', 'color-sort', 'brick-breaker',
-  'maze',
+  'maze', 'letter-hunt', 'clock', 'slide-puzzle',
 ]);
 
 export function isValidGameId(gameId) {

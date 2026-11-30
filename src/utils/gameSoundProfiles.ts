@@ -38,6 +38,9 @@ export const GAME_SOUND_PROFILES = {
   'color-sort': { root: 436, wave: 'sine', accent: 1.66, brightness: 1.3, gain: 0.84 },
   'brick-breaker': { root: 520, wave: 'sine', accent: 1.84, brightness: 1.32, gain: 0.86 },
   maze: { root: 294, wave: 'triangle', accent: 2.06, brightness: 0.94, gain: 0.74 },
+  'letter-hunt': { root: 523, wave: 'sine', accent: 2, brightness: 1.24, gain: 0.88 },
+  clock: { root: 370, wave: 'triangle', accent: 1.5, brightness: 1.04, gain: 0.82 },
+  'slide-puzzle': { root: 330, wave: 'sine', accent: 1.78, brightness: 1.1, gain: 0.84 },
 } as const satisfies Record<string, GameSoundProfile>;
 
 export type GameSoundProfileId = keyof typeof GAME_SOUND_PROFILES;

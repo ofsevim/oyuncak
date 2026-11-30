@@ -24,6 +24,9 @@ const routeOrder: GameRouteId[] = [
   "color-sort",
   "brick-breaker",
   "maze",
+  "letter-hunt",
+  "clock",
+  "slide-puzzle",
 ];
 const Tiles = ({ values }: { values: string[] }) => (
   <>
@@ -533,6 +536,86 @@ export default function GameArtwork({
           </text>
           <circle cx="231" cy="57" r="13" fill="#f6d486" stroke="#34314d" strokeWidth="2.5" />
           <path d="m231 50 3 7 7 0-5.5 4.5 2 7-6.5-4-6.5 4 2-7L220 57l7 0Z" fill="#34314d" />
+        </>
+      );
+      break;
+    case "letter-hunt":
+      art = (
+        <>
+          <rect x="62" y="34" width="70" height="70" rx="18" fill="#fffdf4" opacity=".92" />
+          <text x="97" y="82" textAnchor="middle" fontSize="38">🍎</text>
+          {["?", "L", "M", "A"].map((letter, i) => (
+            <g key={letter} transform={"translate(" + (142 + i * 26) + " 52)"}>
+              <rect
+                width="22"
+                height="30"
+                rx="6"
+                fill={i === 0 ? "none" : "#34314d"}
+                stroke="#34314d"
+                strokeWidth="2.5"
+                strokeDasharray={i === 0 ? "4 3" : undefined}
+                opacity=".9"
+              />
+              <text x="11" y="21.5" textAnchor="middle" fontSize="16" fontWeight="800" fill={i === 0 ? "#34314d" : "#fffdf4"}>
+                {letter}
+              </text>
+            </g>
+          ))}
+          {["E", "A", "Ç"].map((letter, i) => (
+            <g key={letter} transform={"translate(" + (104 + i * 42) + " 116)"}>
+              <rect width="34" height="34" rx="10" fill={i === 0 ? "#f6d486" : "#fffdf4"} stroke="#34314d" strokeWidth="2.5" />
+              <text x="17" y="24" textAnchor="middle" fontSize="19" fontWeight="800" fill="#34314d">
+                {letter}
+              </text>
+            </g>
+          ))}
+        </>
+      );
+      break;
+    case "clock":
+      art = (
+        <>
+          <circle cx="150" cy="92" r="64" fill="#34314d" />
+          <circle cx="150" cy="92" r="57" fill="#fffdf4" />
+          {Array.from({ length: 12 }, (_, i) => (
+            <line
+              key={i}
+              x1="150"
+              y1="40"
+              x2="150"
+              y2={i % 3 === 0 ? 50 : 46}
+              stroke="#34314d"
+              strokeWidth={i % 3 === 0 ? 3.5 : 2}
+              strokeLinecap="round"
+              transform={"rotate(" + i * 30 + " 150 92)"}
+            />
+          ))}
+          <line x1="150" y1="92" x2="150" y2="60" stroke="#7c6fd6" strokeWidth="7" strokeLinecap="round" transform="rotate(105 150 92)" />
+          <line x1="150" y1="98" x2="150" y2="46" stroke="#ef7f6a" strokeWidth="4.5" strokeLinecap="round" transform="rotate(180 150 92)" />
+          <circle cx="150" cy="92" r="5.5" fill="#34314d" />
+          <path d="M98 36 l-14 -12 M202 36 l14 -12" stroke="#34314d" strokeWidth="5" strokeLinecap="round" />
+        </>
+      );
+      break;
+    case "slide-puzzle":
+      art = (
+        <>
+          {Array.from({ length: 9 }, (_, i) => {
+            if (i === 7) return null;
+            const x = 90 + (i % 3) * 41;
+            const y = 30 + Math.floor(i / 3) * 41;
+            const row = Math.floor(i / 3);
+            const fill = row === 0 ? "#f6d486" : row === 1 ? "#a7d8b8" : "#5f9e7d";
+            return (
+              <g key={i}>
+                <rect x={x} y={y} width="38" height="38" rx="7" fill={fill} stroke="#34314d" strokeWidth="2" />
+                {i === 2 && <circle cx={x + 19} cy={y + 20} r="10" fill="#fffdf4" />}
+                {i === 4 && <path d={"M" + x + " " + (y + 30) + " q19 -22 38 0 v8 h-38Z"} fill="#34314d" opacity=".35" />}
+              </g>
+            );
+          })}
+          <rect x="131" y="112" width="38" height="38" rx="7" fill="none" stroke="#34314d" strokeWidth="2" strokeDasharray="4 4" />
+          <path d="M196 131 h20 m-8 -8 l8 8 -8 8" stroke="#34314d" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </>
       );
       break;

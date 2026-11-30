@@ -2,7 +2,7 @@
 
 Reklamsız, güvenli ve hızlı çocuk oyunları platformu. React + TypeScript + Tailwind CSS + Capacitor (Android) üzerine kurulu PWA.
 
-- 22 interaktif oyun
+- 25 interaktif oyun
 - Serbest çizim stüdyosu
 - İnteraktif hikayeler
 - Firebase ile global liderlik tablosu
@@ -78,7 +78,7 @@ Keystore değişkenleri:
 ```
 src/
 ├── components/      # UI bileşenleri + oyunlar
-│   ├── games/       # 22 oyun (Canvas + DOM)
+│   ├── games/       # 25 oyun (Canvas + DOM)
 │   ├── story/       # İnteraktif hikayeler
 │   └── ui/          # shadcn/Radix bileşenleri
 ├── contexts/        # React Context (Theme, Profile)
