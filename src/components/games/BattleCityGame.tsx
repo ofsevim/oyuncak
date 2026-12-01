@@ -252,10 +252,10 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
     const gap = 'clamp(4px, 1.5vw, 8px)';
 
     return (
-        <div className="flex flex-col items-center w-full max-w-xl mx-auto px-3 pb-6">
+        <div className="flex flex-col items-center w-full max-w-xl mx-auto px-3 pt-3 md:pt-0 pb-6">
             {/* Title */}
             <motion.div
-                className="text-center mb-3 pt-2"
+                className="hidden md:block text-center mb-3 pt-2"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
             >
@@ -328,34 +328,14 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
 
             {/* ── Mobile controls (md+'da gizli) ── */}
             <motion.div
-                className="touch-controls-flex w-full mt-4 flex flex-col items-center gap-3 md:hidden"
+                className="touch-controls-flex w-full mt-3 flex flex-col items-center gap-3 md:hidden"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.15 }}
                 style={touchSafeStyle}
             >
-                {/* BAŞLAT / PAUSE */}
-                <motion.button
-                    type="button"
-                    onContextMenu={(e) => e.preventDefault()}
-                    onDragStart={preventDefault}
-                    onClick={() => pressKey('Enter')}
-                    draggable={false}
-                    whileTap={{ scale: 0.95 }}
-                    className="garden-action-secondary w-full py-3 rounded-2xl font-bold text-sm select-none touch-manipulation"
-                    style={{
-                        background: 'hsl(158 65% 48% / 0.15)',
-                        border: '1px solid hsl(158 65% 48% / 0.35)',
-                        color: 'hsl(158 65% 55%)',
-                        letterSpacing: '0.04em',
-                        ...touchSafeStyle,
-                    }}
-                >
-                    ▶ BAŞLAT / DURAKLAT
-                </motion.button>
-
                 {/* D-pad + Fire */}
-                <div className="flex items-center justify-center gap-8 w-full">
+                <div className="flex items-center justify-between gap-4 w-full max-w-[22rem] px-2">
                     <div
                         className="grid"
                         style={{
@@ -379,6 +359,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                         <div />
                     </div>
 
+                    <div className="flex flex-col items-center gap-3">
                     {/* Fire button */}
                     <motion.button
                         type="button"
@@ -406,6 +387,27 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                     >
                         💥
                     </motion.button>
+                        {/* BAŞLAT / PAUSE */}
+                        <motion.button
+                            type="button"
+                            onContextMenu={(e) => e.preventDefault()}
+                            onDragStart={preventDefault}
+                            onClick={() => pressKey('Enter')}
+                            draggable={false}
+                            whileTap={{ scale: 0.95 }}
+                            className="garden-action-secondary w-full px-3 py-2.5 rounded-xl font-bold text-xs select-none touch-manipulation whitespace-nowrap"
+                            style={{
+                                background: 'hsl(158 65% 48% / 0.15)',
+                                border: '1px solid hsl(158 65% 48% / 0.35)',
+                                color: 'hsl(158 65% 55%)',
+                                letterSpacing: '0.04em',
+                                ...touchSafeStyle,
+                            }}
+                        >
+                            ▶ Başlat / Dur
+                        </motion.button>
+
+                    </div>
                 </div>
             </motion.div>
 

@@ -62,7 +62,7 @@ const AnalogClock = ({ total, interactive, label, onDrag }: AnalogClockProps) =>
     <svg
       ref={svgRef}
       viewBox="0 0 200 200"
-      className={`w-60 h-60 md:w-72 md:h-72 select-none ${interactive ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
+      className={`w-60 h-60 md:w-72 md:h-72 [@media(max-height:860px)]:w-48 [@media(max-height:860px)]:h-48 select-none ${interactive ? 'cursor-grab active:cursor-grabbing touch-none' : ''}`}
       role="img"
       aria-label={label}
       onPointerDown={interactive ? (event) => {
@@ -358,7 +358,7 @@ const ClockGame = () => {
 
   return (
     <motion.div
-      className="flex flex-col items-center gap-4 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))] max-w-lg mx-auto"
+      className="flex flex-col items-center gap-3 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] max-w-lg mx-auto"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
     >
@@ -377,7 +377,7 @@ const ClockGame = () => {
       <AnimatePresence mode="wait">
         <motion.p
           key={`${roundNumber}-${task}`}
-          className="text-center font-black text-lg md:text-xl min-h-14 flex flex-col items-center justify-center"
+          className="text-center font-black text-lg md:text-xl min-h-12 flex flex-col items-center justify-center"
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 8 }}

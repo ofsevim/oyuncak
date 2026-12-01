@@ -128,7 +128,13 @@ const TetrisGame = () => {
   useEffect(() => {
     const handleResize = () => {
       const w = window.innerWidth;
-      setUiScale(w < 380 ? Math.min(1, (w - 40) / 300) : 1);
+      const h = window.innerHeight;
+      // Tahta, skor paneli ve kontrollerle birlikte ekrana kaydırmadan sığmalı.
+      const boardH = ROWS * (GRID_WIDTH / COLS) * 0.95 + 18;
+      const reserved = w < 640 ? 330 : 300;
+      const byWidth = Math.min(1, (w - 40) / (GRID_WIDTH + 18));
+      const byHeight = Math.min(1, (h - reserved) / boardH);
+      setUiScale(Math.max(0.5, Math.min(byWidth, byHeight)));
     };
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -435,32 +441,30 @@ const TetrisGame = () => {
   /* ── Ölçüler ───────────────────────────────────────────── */
   const cellW = GRID_WIDTH / COLS;
   const gridHeight = ROWS * cellW * 0.95;
-  const panelMaxW = Math.round((GRID_WIDTH + 20) * uiScale);
 
   /* ═══════════════════════════════════════════════════════════
      RENDER
      ═══════════════════════════════════════════════════════════ */
   return (
-    <div className="flex flex-col items-center gap-3 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))]" style={{ touchAction: 'pan-y' }}>
+    <div className="flex flex-col items-center gap-3 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]" style={{ touchAction: 'pan-y' }}>
       {/* ── Skor paneli ──────────────────────────────────── */}
       <div
-        className="flex flex-wrap gap-2 justify-between w-full items-center glass-card p-3"
-        style={{ maxWidth: panelMaxW }}
+        className="flex gap-2 justify-between w-full max-w-[340px] items-center glass-card px-3 py-2"
       >
-        <div className="flex gap-4">
+        <div className="flex gap-3">
           <div className="flex flex-col">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
               Puan
             </span>
             <span className="text-xl font-black text-primary">{score}</span>
           </div>
-          <div className="flex flex-col border-l border-border pl-4">
+          <div className="flex flex-col border-l border-border pl-3">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
               Seviye
             </span>
             <span className="text-xl font-black text-secondary">{level}</span>
           </div>
-          <div className="flex flex-col border-l border-border pl-4">
+          <div className="flex flex-col border-l border-border pl-3">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
               Satır
             </span>
@@ -468,7 +472,7 @@ const TetrisGame = () => {
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex gap-2">
           {/* Hold */}
           <div className="flex flex-col items-center gap-1">
             <span className="text-[10px] font-bold text-muted-foreground uppercase">Tut (C)</span>
@@ -489,10 +493,13 @@ const TetrisGame = () => {
       </div>
 
       {/* ── Oyun alanı ───────────────────────────────────── */}
+      <div style={{ width: (GRID_WIDTH + 18) * uiScale, height: (gridHeight + 18) * uiScale }}>
       <div
-        className="relative glass-card p-2 origin-top overflow-hidden mb-4"
+        className="relative glass-card p-2 overflow-hidden"
         style={{
+          width: GRID_WIDTH + 18,
           transform: `scale(${uiScale})`,
+          transformOrigin: 'top left',
         }}
       >
         <div
@@ -638,47 +645,31 @@ const TetrisGame = () => {
           </AnimatePresence>
         </div>
       </div>
+      </div>
 
       {/* ── Kontroller ───────────────────────────────────── */}
       {gameState === 'playing' && (
-        <div className="w-full flex flex-col gap-2" style={{ maxWidth: panelMaxW }}>
-          <div className="grid grid-cols-5 gap-2">
-            {(
-              [
-                { label: '←', action: () => movePiece(-1, 0), ariaLabel: 'Sola' },
-                { label: '↓', action: () => movePiece(0, 1, true), ariaLabel: 'Aşağı (soft drop)' },
-                { label: '⇊', action: hardDrop, ariaLabel: 'Sert düşüş' },
-                { label: '→', action: () => movePiece(1, 0), ariaLabel: 'Sağa' },
-                { label: '↻', action: rotatePiece, ariaLabel: 'Döndür' },
-              ] as const
-            ).map((btn) => (
-              <button
-                key={btn.label}
-                onClick={btn.action}
-                aria-label={btn.ariaLabel}
-                className="garden-action-secondary p-3 glass-card active:scale-90 active:border-primary/30 transition-transform flex items-center justify-center text-xl border border-white/10 hover:border-primary/30 touch-manipulation"
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
+        <div className="w-full max-w-[340px] grid grid-cols-4 gap-2" role="group" aria-label="Tetris kontrolleri">
+          {(
+            [
+              { label: '←', text: '', action: () => movePiece(-1, 0), ariaLabel: 'Sola', span: '' , big: true },
+              { label: '→', text: '', action: () => movePiece(1, 0), ariaLabel: 'Sağa', span: '', big: true },
+              { label: '↻', text: 'Döndür', action: rotatePiece, ariaLabel: 'Döndür', span: 'col-span-2', big: true },
+              { label: '↓', text: '', action: () => movePiece(0, 1, true), ariaLabel: 'Aşağı (soft drop)', span: '', big: false },
+              { label: '⇊', text: '', action: hardDrop, ariaLabel: 'Sert düşüş', span: '', big: false },
+              { label: '📦', text: 'Tut', action: holdCurrentPiece, ariaLabel: 'Parça tut', span: 'col-span-2', big: false },
+            ] as const
+          ).map((btn) => (
             <button
-              onClick={holdCurrentPiece}
-              aria-label="Parça tut"
-              className="garden-action-secondary p-2.5 glass-card active:scale-90 active:border-primary/30 transition-transform flex items-center justify-center text-sm font-bold border border-white/10 hover:border-primary/30 touch-manipulation"
+              key={btn.ariaLabel}
+              onClick={btn.action}
+              aria-label={btn.ariaLabel}
+              className={`garden-action-secondary ${btn.span} ${btn.big ? 'h-14 text-2xl' : 'h-11 text-lg'} glass-card active:scale-95 active:border-primary/30 transition-transform flex items-center justify-center gap-1.5 font-black border border-white/10 hover:border-primary/30 touch-manipulation select-none`}
             >
-              📦 Tut
+              <span aria-hidden="true">{btn.label}</span>
+              {btn.text && <span className="text-sm font-bold">{btn.text}</span>}
             </button>
-            <button
-              onClick={togglePause}
-              aria-label="Duraklat"
-              className="garden-action-secondary p-2.5 glass-card active:scale-90 active:border-primary/30 transition-transform flex items-center justify-center text-sm font-bold border border-white/10 hover:border-primary/30 touch-manipulation"
-            >
-              ⏸️ Duraklat
-            </button>
-          </div>
+          ))}
         </div>
       )}
     </div>

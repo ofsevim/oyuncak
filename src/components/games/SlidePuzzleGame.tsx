@@ -151,7 +151,7 @@ const SlidePuzzleGame = () => {
   const solvedRef = useRef(false);
 
   useEffect(() => {
-    const update = () => setBoardPx(Math.max(240, Math.min(380, window.innerWidth - 40, window.innerHeight - 300)));
+    const update = () => setBoardPx(Math.max(220, Math.min(380, window.innerWidth - 76, window.innerHeight - 300)));
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
@@ -328,7 +328,7 @@ const SlidePuzzleGame = () => {
 
   return (
     <motion.div
-      className="flex flex-col items-center gap-4 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))]"
+      className="flex flex-col items-center gap-3 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
     >

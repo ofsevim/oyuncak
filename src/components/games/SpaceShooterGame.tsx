@@ -136,7 +136,8 @@ const SpaceShooterGame = () => {
     useEffect(() => {
         const applyScale = () => {
             const maxW = window.innerWidth - 32;
-            const maxH = window.innerHeight - 200;
+            // Başlık, gösterge ve tek sıra kontroller için yer bırakılır; tuval kaydırmadan sığar.
+            const maxH = window.innerHeight - (window.innerWidth < 640 ? 270 : 230);
             setCanvasScale(Math.min(1, maxW / CW, maxH / CH));
         };
         const onResize = () => {
@@ -780,7 +781,7 @@ const SpaceShooterGame = () => {
 
     /* PLAYING */
     return (
-        <motion.div className="flex flex-col items-center gap-3 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))] mx-auto"
+        <motion.div className="flex flex-col items-center gap-3 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] mx-auto"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
 
             {/* HUD */}
@@ -811,8 +812,8 @@ const SpaceShooterGame = () => {
                 }}
             />
 
-            {/* Mobile controls */}
-            <div className="touch-controls-flex flex gap-4 mt-2 md:hidden">
+            {/* Kontroller: yön tuşları iki başparmağa, yeniden/çıkış ortada */}
+            <div className="flex items-center justify-between gap-3 w-full" style={{ maxWidth: Math.max(CW * canvasScale, 280) }}>
                 {([
                     { direction: -1, label: 'Sola git', icon: '⬅️' },
                     { direction: 1, label: 'Sağa git', icon: '➡️' },
@@ -823,15 +824,13 @@ const SpaceShooterGame = () => {
                         onPointerCancel={endControlPointer}
                         onLostPointerCapture={endControlPointer}
                         onClick={(event) => { if (event.detail === 0) nudgeShip(direction); }}
-                        className="garden-action-secondary w-16 h-16 rounded-2xl text-2xl flex items-center justify-center active:scale-95 transition-transform touch-none select-none"
+                        className={`garden-action-secondary w-20 h-16 rounded-2xl text-2xl flex items-center justify-center active:scale-95 transition-transform touch-none select-none md:hidden ${direction === 1 ? 'order-3' : 'order-1'}`}
                         style={pill}>{icon}</button>
                 ))}
-            </div>
-
-            {/* Bottom controls */}
-            <div className="flex gap-3 mt-2">
-                <button onClick={startGame} className="garden-action-primary px-5 py-2.5 font-bold text-muted-foreground touch-manipulation" style={pill}><GardenRestart size={16} aria-hidden="true" />Yeniden</button>
-                <button onClick={() => setPhase('menu')} className="garden-action-secondary px-5 py-2.5 font-bold text-muted-foreground touch-manipulation" style={pill}>← Çıkış</button>
+                <div className="order-2 flex gap-2 mx-auto">
+                    <button onClick={startGame} aria-label="Yeniden başlat" className="garden-action-secondary w-12 h-12 md:w-auto md:px-5 flex items-center justify-center gap-1 font-bold text-muted-foreground touch-manipulation" style={pill}><GardenRestart size={18} aria-hidden="true" /><span className="hidden md:inline">Yeniden</span></button>
+                    <button onClick={() => setPhase('menu')} aria-label="Menüye dön" className="garden-action-secondary w-12 h-12 md:w-auto md:px-5 flex items-center justify-center font-bold text-muted-foreground touch-manipulation" style={pill}>←<span className="hidden md:inline ml-1">Çıkış</span></button>
+                </div>
             </div>
         </motion.div>
     );

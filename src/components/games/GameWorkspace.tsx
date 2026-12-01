@@ -18,6 +18,7 @@ export default function GameWorkspace({ game, onBack, children }: Props) {
         <button type="button" onClick={onBack} className="garden-play-back" aria-label="Oyunlara Dön">
           <ArrowLeft size={16} aria-hidden="true" /><span>Oyunlara Dön</span>
         </button>
+        <span className="garden-play-header-title" aria-hidden="true">{game.title}</span>
         <Link to="/" className="garden-play-wordmark" aria-label="Oyuncak ana sayfa">oyuncak<span>.</span></Link>
       </header>
       <div className="garden-play-intro">

@@ -157,10 +157,8 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
 
   return (
-    <motion.div className="garden-memory flex flex-col items-center gap-4 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ touchAction: 'manipulation' }}>
+    <motion.div className="garden-memory flex flex-col items-center gap-3 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ touchAction: 'manipulation' }}>
       <h2 className="garden-entry-title text-2xl md:text-3xl font-black text-gradient">🃏 Hafıza Oyunu</h2>
-
-      <Leaderboard gameId={`memory-${gridSize}x${gridSize}`} />
 
       {/* Grid size selector */}
       <div className="flex gap-1.5 p-1 rounded-xl glass-card border border-white/10">
@@ -197,7 +195,8 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
         <div className="garden-memory-board grid gap-2 p-3 w-full"
           style={{
             gridTemplateColumns: `repeat(${gridSize}, 1fr)`,
-            maxWidth: gridSize === 6 ? '480px' : gridSize === 5 ? '440px' : gridSize === 4 ? '400px' : '360px',
+            // Kartlar genişliğe ve ekran yüksekliğine birlikte sığar; "Yeniden Başla" kaydırmadan görünür.
+            maxWidth: `min(${gridSize === 6 ? 480 : gridSize === 5 ? 440 : gridSize === 4 ? 400 : 360}px, max(260px, calc(100dvh - 310px)))`,
             width: '98%'
           }}>
           {cards.map((card) => {
@@ -222,12 +221,14 @@ const MemoryFlipGame = ({ onActiveGameChange }: MemoryFlipGameProps) => {
             );
           })}
         </div>
-        <div className="flex justify-center mt-6">
+        <div className="flex justify-center mt-3">
           <button onClick={() => initializeGame(gridSize)} className="garden-action-secondary px-6 py-2.5 glass-card border border-primary/20 text-primary rounded-full font-bold text-base hover:bg-primary/10 active:bg-primary/10 transition-colors">
             🔄 Yeniden Başla
           </button>
         </div>
       </div>
+
+      <Leaderboard gameId={`memory-${gridSize}x${gridSize}`} />
 
       <SuccessPopup isOpen={showSuccess} onClose={handleSuccessClose}
         message={canAutoAdvance ? `${moves} hamlede! Sonraki: ${gridSize + 1}x${gridSize + 1}` : `${moves} hamlede tamamladın!`} />

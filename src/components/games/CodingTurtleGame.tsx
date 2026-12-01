@@ -394,7 +394,7 @@ const CodingTurtleGame = () => {
     return (
         <>
             {Background}
-            <motion.div className="relative z-10 flex flex-col items-center gap-2 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))] max-w-2xl mx-auto game-field min-h-screen"
+            <motion.div className="relative z-10 flex flex-col items-center gap-2 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] max-w-2xl mx-auto game-field"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} style={{ touchAction: 'manipulation' }}>
 
                 {/* HUD */}
@@ -434,7 +434,7 @@ const CodingTurtleGame = () => {
                                 const isCurrent = currentPos.x === x && currentPos.y === y;
 
                                 return (
-                                    <div key={`${x}-${y}`} className="w-12 h-12 sm:w-16 sm:h-16 border border-white/10 flex items-center justify-center relative bg-black/10">
+                                    <div key={`${x}-${y}`} className="w-12 h-12 sm:w-16 sm:h-16 [@media(max-height:720px)]:w-10 [@media(max-height:720px)]:h-10 border border-white/10 flex items-center justify-center relative bg-black/10">
                                         {isTarget && !isCurrent && <span className="text-2xl sm:text-3xl drop-shadow-md">🥕</span>}
                                         {isObstacle && <span className="text-2xl sm:text-3xl drop-shadow-md">🌳</span>}
 
@@ -457,7 +457,7 @@ const CodingTurtleGame = () => {
                 </div>
 
                 {/* Queue Display */}
-                <div className="garden-panel w-full max-w-sm mt-4 p-3 min-h-[70px] flex items-center flex-wrap gap-2 rounded-xl border border-white/10 bg-black/20 backdrop-blur" style={pill}>
+                <div className="garden-panel w-full max-w-sm mt-2 p-2.5 min-h-[60px] flex items-center flex-wrap gap-2 rounded-xl border border-white/10 bg-black/20 backdrop-blur" style={pill}>
                     {commands.length === 0 && <span className="text-muted-foreground/50 text-sm font-bold mx-auto">Komut ekle...</span>}
                     {commands.map((cmd, i) => {
                         const isExecuting = gameState === 'animating' && executingIndex === i;
@@ -477,58 +477,62 @@ const CodingTurtleGame = () => {
                     })}
                 </div>
 
-                {/* Controls Layout - Mobile Optimized */}
-                <div className="flex items-center justify-center gap-3 mt-4 z-20 w-full max-w-sm">
-                    {/* Direction Pad */}
-                    <div className="flex flex-col items-center gap-1.5">
-                        <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'}
-                            onClick={() => addCommand('UP')} className="w-14 h-12 sm:w-16 sm:h-14 bg-white/10 border-b-4 border-white/20 rounded-xl flex items-center justify-center text-2xl sm:text-3xl pb-1 touch-manipulation disabled:opacity-50 active:scale-95">⬆️</motion.button>
+                {/* Kontroller: solda yön komutları, sağda büyük Çalıştır; alt sırada küçük işlemler */}
+                <div className="flex items-stretch justify-center gap-3 mt-2 z-20 w-full max-w-sm">
+                    <div className="flex flex-col items-center gap-1.5" role="group" aria-label="Komut ekle">
+                        <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'} aria-label="Yukarı komutu ekle"
+                                onClick={() => addCommand('UP')} className="w-14 h-12 sm:w-16 sm:h-14 bg-white/10 border-b-4 border-white/20 rounded-xl flex items-center justify-center text-2xl sm:text-3xl pb-1 touch-manipulation disabled:opacity-50 active:scale-95">⬆️</motion.button>
                         <div className="flex gap-1.5">
-                            <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'}
+                            <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'} aria-label="Sola komutu ekle"
                                 onClick={() => addCommand('LEFT')} className="w-14 h-12 sm:w-16 sm:h-14 bg-white/10 border-b-4 border-white/20 rounded-xl flex items-center justify-center text-2xl sm:text-3xl pb-1 touch-manipulation disabled:opacity-50 active:scale-95">⬅️</motion.button>
-                            <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'}
+                            <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'} aria-label="Aşağı komutu ekle"
                                 onClick={() => addCommand('DOWN')} className="w-14 h-12 sm:w-16 sm:h-14 bg-white/10 border-b-4 border-white/20 rounded-xl flex items-center justify-center text-2xl sm:text-3xl pb-1 touch-manipulation disabled:opacity-50 active:scale-95">⬇️</motion.button>
-                            <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'}
+                            <motion.button whileHover={{}} whileTap={{}} disabled={gameState === 'animating'} aria-label="Sağa komutu ekle"
                                 onClick={() => addCommand('RIGHT')} className="w-14 h-12 sm:w-16 sm:h-14 bg-white/10 border-b-4 border-white/20 rounded-xl flex items-center justify-center text-2xl sm:text-3xl pb-1 touch-manipulation disabled:opacity-50 active:scale-95">➡️</motion.button>
                         </div>
                     </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex flex-col gap-2">
-                        {gameState === 'playing' ? (
-                            <motion.button
-                                whileHover={{}} whileTap={{}}
-                                onClick={executeCommands}
-                                className="px-5 py-3 sm:px-8 sm:py-3 rounded-xl font-black text-white shadow-lg disabled:opacity-50 text-sm sm:text-base touch-manipulation active:scale-95"
-                                style={{ background: 'linear-gradient(to right, #10b981, #3b82f6)' }}
-                            >
-                                ▶️ Çalıştır
-                            </motion.button>
-                        ) : (
-                            <motion.button
-                                whileHover={{}} whileTap={{}}
-                                onClick={resetRun}
-                                disabled={showPraise}
-                                className="px-5 py-3 sm:px-8 sm:py-3 rounded-xl font-black text-white shadow-lg text-sm sm:text-base touch-manipulation active:scale-95"
-                                style={{ background: 'linear-gradient(to right, #f59e0b, #ef4444)' }}
-                            >
-                                ⏹️ Sıfırla
-                            </motion.button>
-                        )}
-                        <motion.button whileHover={{}} whileTap={{}}
+                    {gameState === 'playing' ? (
+                        <motion.button
+                            whileHover={{}} whileTap={{}}
+                            onClick={executeCommands}
+                            className="flex-1 max-w-[9rem] rounded-2xl font-black text-white shadow-lg disabled:opacity-50 text-base touch-manipulation active:scale-95 flex flex-col items-center justify-center gap-1"
+                            style={{ background: 'linear-gradient(to bottom right, #10b981, #3b82f6)' }}
+                        >
+                            <span className="text-2xl" aria-hidden="true">▶️</span> Çalıştır
+                        </motion.button>
+                    ) : (
+                        <motion.button
+                            whileHover={{}} whileTap={{}}
+                            onClick={resetRun}
                             disabled={showPraise}
-                            onClick={() => { if (roundResolvedRef.current) return; setCommands([]); resetRun(); generateLevel(level); }}
-                            className="garden-action-secondary px-4 py-2.5 rounded-xl font-bold text-muted-foreground touch-manipulation text-xs sm:text-sm active:scale-95"
-                            style={{ ...pill, background: 'rgba(0,0,0,0.4)' }}>
-                            ↺ Yeni Bölüm
+                            className="flex-1 max-w-[9rem] rounded-2xl font-black text-white shadow-lg text-base touch-manipulation active:scale-95 flex flex-col items-center justify-center gap-1"
+                            style={{ background: 'linear-gradient(to bottom right, #f59e0b, #ef4444)' }}
+                        >
+                            <span className="text-2xl" aria-hidden="true">⏹️</span> Sıfırla
                         </motion.button>
-                        <motion.button whileHover={{}} whileTap={{}}
-                            onClick={() => { clearAll(); setGameState('menu'); }}
-                            className="garden-action-secondary px-4 py-2.5 rounded-xl font-bold text-muted-foreground touch-manipulation text-xs sm:text-sm active:scale-95"
-                            style={{ ...pill, background: 'rgba(0,0,0,0.4)' }}>
-                            ← Çıkış
-                        </motion.button>
-                    </div>
+                    )}
+                </div>
+                <div className="flex justify-center gap-2 w-full max-w-sm">
+                    <motion.button whileHover={{}} whileTap={{}}
+                        disabled={gameState === 'animating' || commands.length === 0}
+                        onClick={() => removeCommand(commands.length - 1)}
+                        className="garden-action-secondary flex-1 px-3 py-2.5 rounded-xl font-bold text-muted-foreground touch-manipulation text-xs sm:text-sm active:scale-95 disabled:opacity-40"
+                        style={{ ...pill, background: 'rgba(0,0,0,0.4)' }}>
+                        ⌫ Sil
+                    </motion.button>
+                    <motion.button whileHover={{}} whileTap={{}}
+                        disabled={showPraise}
+                        onClick={() => { if (roundResolvedRef.current) return; setCommands([]); resetRun(); generateLevel(level); }}
+                        className="garden-action-secondary flex-1 px-3 py-2.5 rounded-xl font-bold text-muted-foreground touch-manipulation text-xs sm:text-sm active:scale-95"
+                        style={{ ...pill, background: 'rgba(0,0,0,0.4)' }}>
+                        ↺ Yeni Bölüm
+                    </motion.button>
+                    <motion.button whileHover={{}} whileTap={{}}
+                        onClick={() => { clearAll(); setGameState('menu'); }}
+                        className="garden-action-secondary flex-1 px-3 py-2.5 rounded-xl font-bold text-muted-foreground touch-manipulation text-xs sm:text-sm active:scale-95"
+                        style={{ ...pill, background: 'rgba(0,0,0,0.4)' }}>
+                        ← Çıkış
+                    </motion.button>
                 </div>
 
             </motion.div>
