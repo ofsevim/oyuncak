@@ -167,7 +167,6 @@ const COLORS: Record<string, string> = {
   'D#2': '#916C54',
 };
 
-const MOBILE_PIANO_MIN_WIDTH = 420;
 
 /* ═══════════════════════════════════════════════════════════
    YARDIMCI: melodyIndex → ilk gerçek nota indexini bul
@@ -494,7 +493,7 @@ const PianoGame = () => {
      ═══════════════════════════════════════════════════════════ */
   return (
     <motion.div
-      className="flex flex-col items-center gap-4 p-4 pb-[calc(2rem+env(safe-area-inset-bottom,8rem))] w-full max-w-3xl mx-auto"
+      className="flex flex-col items-center gap-4 p-2 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] w-full max-w-3xl mx-auto"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
     >
@@ -584,14 +583,12 @@ const PianoGame = () => {
       )}
 
       {/* ── PİYANO ───────────────────────────────────────── */}
-      <div className="w-full overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
-        <div
-          className="glass-card p-2 md:p-5 rounded-2xl neon-border min-w-[336px]"
-          style={{ minWidth: `${MOBILE_PIANO_MIN_WIDTH}px` }}
-        >
+      {/* Bütün klavye her ekranda tek parça görünür; telefonda yana kaydırmak gerekmez. */}
+      <div className="w-full">
+        <div className="glass-card p-1.5 md:p-5 rounded-2xl neon-border">
           <div
             className="relative"
-            style={{ height: 'clamp(170px, 40vw, 280px)', touchAction: 'none' }}
+            style={{ height: 'clamp(190px, 52vw, 280px)', touchAction: 'none' }}
           >
             {/* Beyaz tuşlar */}
             <div className="flex gap-px md:gap-1 h-full">
@@ -672,9 +669,6 @@ const PianoGame = () => {
           </div>
         </div>
       </div>
-      <p className="-mt-3 text-[11px] text-muted-foreground/70 sm:hidden">
-        Daha yüksek notalar için piyanoyu yana kaydırabilirsin.
-      </p>
 
       {/* Kayıt kontrolleri */}
       <div className="flex gap-2 items-center flex-wrap justify-center">

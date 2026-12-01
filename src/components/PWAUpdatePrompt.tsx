@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { RefreshCw, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
 import {
   SERVICE_WORKER_UPDATE_EVENT,
   requestWaitingServiceWorkerActivation,
@@ -11,6 +12,8 @@ import { logger } from '@/lib/logger';
 export default function PWAUpdatePrompt() {
   const [ready, setReady] = useState(false);
   const [updating, setUpdating] = useState(false);
+  // Oyun ekranında alttaki büyük kart oyun tuşlarını kapatıyordu; orada üstte ince bir şerit gösterilir.
+  const inGame = /\/games\/[^/]+\/?$/.test(useLocation().pathname);
 
   useEffect(() => {
     if (Capacitor.isNativePlatform() || !('serviceWorker' in navigator)) return undefined;
@@ -42,8 +45,40 @@ export default function PWAUpdatePrompt() {
 
   return (
     <AnimatePresence>
-      {ready && (
+      {ready && inGame && (
         <motion.aside
+          key="game-update"
+          role="status"
+          aria-live="polite"
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -12 }}
+          className="fixed left-2 right-2 z-[75] mx-auto flex max-w-sm items-center gap-2 rounded-xl border border-white/10 bg-slate-900/95 py-1.5 pl-3 pr-1.5 shadow-xl backdrop-blur-xl md:left-auto md:right-8"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4.25rem)' }}
+        >
+          <p className="min-w-0 flex-1 truncate text-xs font-bold text-white">Yeni sürüm hazır</p>
+          <button
+            type="button"
+            onClick={applyUpdate}
+            disabled={updating}
+            className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-black text-primary-foreground active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${updating ? 'animate-spin' : ''}`} />
+            {updating ? 'Güncelleniyor…' : 'Şimdi Güncelle'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setReady(false)}
+            aria-label="Güncelleme bildirimini kapat"
+            className="rounded-full p-2 text-white/60 hover:bg-white/10 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </motion.aside>
+      )}
+      {ready && !inGame && (
+        <motion.aside
+          key="page-update"
           role="status"
           aria-live="polite"
           initial={{ opacity: 0, y: 24 }}
