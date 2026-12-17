@@ -234,8 +234,8 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
             whileTap={{ scale: 0.85 }}
             className="garden-action-secondary flex items-center justify-center select-none active:opacity-70 transition-opacity"
             style={{
-                width: 'clamp(48px, 13vw, 64px)',
-                height: 'clamp(48px, 13vw, 64px)',
+                width: '100%',
+                height: '100%',
                 borderRadius: 14,
                 background: 'hsl(224 28% 14%)',
                 border: '1px solid hsl(220 20% 100% / 0.14)',
@@ -248,14 +248,14 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
         </motion.button>
     );
 
-    const btnSize = 'clamp(48px, 13vw, 64px)';
-    const gap = 'clamp(4px, 1.5vw, 8px)';
+    const btnSize = 'var(--tank-key, clamp(48px, 13vw, 64px))';
+    const gap = 'var(--tank-gap, clamp(4px, 1.5vw, 8px))';
 
     return (
-        <div className="flex flex-col items-center w-full max-w-xl mx-auto px-3 pt-3 md:pt-0 pb-6">
+        <div className="tank-layout flex flex-col items-center w-full max-w-xl mx-auto px-3 pt-3 md:pt-0 pb-6">
             {/* Title */}
             <motion.div
-                className="hidden md:block text-center mb-3 pt-2"
+                className="tank-title hidden md:block text-center mb-3 pt-2"
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
             >
@@ -271,7 +271,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
             {/* Game canvas wrapper */}
             <motion.div
                 ref={containerRef}
-                className="w-full"
+                className="tank-board w-full"
                 style={{
                     borderRadius: 16,
                     background: '#000',
@@ -335,7 +335,7 @@ const BattleCityGame = ({ onActiveGameChange }: BattleCityGameProps) => {
                 style={touchSafeStyle}
             >
                 {/* D-pad + Fire */}
-                <div className="flex items-center justify-between gap-4 w-full max-w-[22rem] px-2">
+                <div className="tank-buttons flex items-center justify-between gap-4 w-full max-w-[22rem] px-2">
                     <div
                         className="grid"
                         style={{

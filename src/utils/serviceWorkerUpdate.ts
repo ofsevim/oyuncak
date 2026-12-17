@@ -24,6 +24,8 @@ export function watchForServiceWorkerUpdate(
   };
 
   registration.addEventListener('updatefound', onUpdateFound);
+  // The browser may have started the update before register() resolved.
+  if (registration.installing) onUpdateFound();
   if (registration.waiting && hasController()) onReady();
 
   return () => {

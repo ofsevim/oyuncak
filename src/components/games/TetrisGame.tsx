@@ -449,22 +449,22 @@ const TetrisGame = () => {
     <div className="flex flex-col items-center gap-3 p-3 sm:p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]" style={{ touchAction: 'pan-y' }}>
       {/* ── Skor paneli ──────────────────────────────────── */}
       <div
-        className="flex gap-2 justify-between w-full max-w-[340px] items-center glass-card px-3 py-2"
+        className="flex flex-wrap gap-2 justify-around w-full max-w-[340px] items-center glass-card px-2 py-2"
       >
-        <div className="flex gap-3">
+        <div className="flex gap-1.5 min-[380px]:gap-3">
           <div className="flex flex-col">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
               Puan
             </span>
             <span className="text-xl font-black text-primary">{score}</span>
           </div>
-          <div className="flex flex-col border-l border-border pl-3">
+          <div className="flex flex-col border-l border-border pl-1.5 min-[380px]:pl-3">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
               Seviye
             </span>
             <span className="text-xl font-black text-secondary">{level}</span>
           </div>
-          <div className="flex flex-col border-l border-border pl-3">
+          <div className="flex flex-col border-l border-border pl-1.5 min-[380px]:pl-3">
             <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
               Satır
             </span>

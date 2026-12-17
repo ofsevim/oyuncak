@@ -61,4 +61,21 @@ export async function run() {
   await installation;
   assert.ok(stored.has('/games/battlecity/BattleCity.html'));
   assert.ok(stored.has('https://example.test/games/battlecity/battlecity'), 'Remembered browser redirects must resolve to a precached destination offline');
+
+  // SPA hosts can return index.html with status 200 for a missing build asset.
+  for (const asset of ['/assets/missing-Abc_X-12.js', '/games/battlecity/arena-1234567890abcdef.txt']) {
+    context.fetch = async (url) => url === '/precache-manifest.json'
+      ? Response.json({ assets: [asset] })
+      : new Response('<!doctype html><title>App</title>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    listeners.install({ waitUntil: promise => { installation = promise; } });
+    await assert.rejects(installation, /Offline asset unavailable/);
+    assert.equal(stored.has(asset), false, 'Missing assets must never be filled with the SPA fallback');
+  }
+  context.caches.open = async () => ({
+    match: async () => undefined,
+    put: async (request, response) => stored.set(request.url, response),
+  });
+  const missingScript = '/assets/missing-Abc_X-12.js';
+  await request(missingScript);
+  assert.equal(stored.has('https://example.test' + missingScript), false, 'Runtime cache must reject HTML for a script too');
 }

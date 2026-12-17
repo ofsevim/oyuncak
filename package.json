@@ -12,6 +12,8 @@
     "functions:check": "node --check functions/index.js && node --check functions/scoreValidation.js",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "check": "npm run lint && npm run functions:check && npm run test && npm run typecheck && npm run build",
+    "check:full": "npm run check && npm run test:integration && npm run test:e2e",
+    "audit:deps": "npm audit && npm audit --prefix functions",
     "icons:generate": "node scripts/generate-maskable-icon.mjs",
     "preview": "vite preview",
     "cap:sync": "npx cap sync android",

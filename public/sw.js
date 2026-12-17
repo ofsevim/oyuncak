@@ -43,7 +43,9 @@ self.addEventListener('install', (event) => {
         for (let start = 0; start < data.assets.length; start += 6) {
             await Promise.all(data.assets.slice(start, start + 6).map(async (asset) => {
                 const response = await fetch(asset);
-                if (!response.ok) throw new Error('Offline asset unavailable: ' + asset);
+                if (!response.ok || isHtmlFallback(asset, response)) {
+                    throw new Error('Offline asset unavailable: ' + asset);
+                }
                 await cache.put(asset, response.clone());
                 // Browsers may remember the HTML redirect even while offline.
                 // Cache its same-origin destination as well as the original URL.
@@ -123,7 +125,7 @@ self.addEventListener('fetch', (event) => {
             matchCurrentCache(event.request).then((cached) => {
                 if (cached) return cached;
                 return fetch(event.request).then((response) => {
-                    if (response && response.status === 200) {
+                    if (response.status === 200 && !isHtmlFallback(url.pathname, response)) {
                         const cloned = response.clone();
                         event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, cloned)));
                     }
@@ -142,6 +144,12 @@ self.addEventListener('fetch', (event) => {
         })
     );
 });
+
+// SPA rewrites may serve index.html with status 200 for a missing build file.
+function isHtmlFallback(asset, response) {
+    return !/\.html?$/i.test(new URL(asset, BASE).pathname)
+        && /^text\/html\b/i.test(response.headers.get('Content-Type') || '');
+}
 
 function navigationResponse(response) {
     // Precache fetches follow redirects (e.g. Netlify's HTML URL normalization).

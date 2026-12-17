@@ -11,16 +11,16 @@ Reklamsız, güvenli ve hızlı çocuk oyunları platformu. React + TypeScript +
 
 ## Gereksinimler
 
-- Node.js **22.x** veya **24.x** (LTS)
+- Node.js **22.13+ (22.x)** veya **24.x** (Functions ve CI için 22.x)
 - npm 10+
-- (Android build için) Android Studio, JDK 21
+- Firestore emülatörü ve Android için JDK 21, Android testleri için Android Studio ve Android SDK
 
 ## Kurulum
 
 ```bash
 git clone <repo-url>
 cd oyuncak
-npm install
+npm ci
 cp .env.example .env
 # .env içine Firebase config'inizi yazın
 npm run dev
@@ -54,7 +54,9 @@ npm run lint         # ESLint
 npm run typecheck    # TypeScript kontrol
 npm test             # Birim testler
 npm run functions:check # Cloud Functions sözdizimi kontrolü
-npm run check        # lint + test + typecheck + build
+npm run check        # ESLint, Functions sözdizimi, birim testler, TypeScript ve üretim derlemesi
+npm run check:full   # check, Firestore entegrasyonu ve tüm Playwright projeleri
+npm run audit:deps   # Ana proje ve Functions kilit dosyalarının npm denetimi
 
 # Android
 npm run cap:build    # Web build + Capacitor sync
@@ -131,14 +133,6 @@ Oturum açmış kullanıcı yalnızca kendi belgesini oluşturabilir ve mevcut s
 - `public/offline.html` — bağlantısız hata sayfası
 - `dist/sitemap.xml` ve rota HTML dosyaları — oyun kataloğundan derlemede üretilir
 
-## Test
-
-```bash
-npm test
-```
-
-Saf utilleri, üretim asset'lerinin varlığını ve env şema uyumunu doğrular.
-
 ## Lisans
 
 Özel. Tüm hakları saklıdır.
@@ -161,15 +155,30 @@ Bulut silme ekranı önceki skor gönderimini ve silme onayını ayrı ayrı en 
 
 **Dağıtım sırası:** Mevcut Firebase projesine önce `firestore.rules` yayımlanmalı, ardından gerçek `.env` değerleriyle web derlemesi yapılmalıdır. Yeni profil ve silme ekranları güncel kuralları gerektirir. Bu çalışma canlıya dağıtım yapmaz. CI ve uçtan uca test derlemeleri sahte demo ayarları kullanır; yayın çıktısı olarak kullanılmamalıdır.
 
-### Ek testler
+### Testleri çalıştırma
+
+İlk kurulumdan sonra iki tarayıcı motorunu yükleyin. `check:full` önce üretim derlemesini çalıştırır. Yukarıdaki altı Firebase değişkeni tanımlı olmalıdır. Playwright kendi test derlemesini `.cache/e2e-dist` altında demo ayarlarıyla oluşturur. Firestore testleri yalnızca yerel `demo-oyuncak` emülatörünü kullanır.
 
 ```bash
-npm test                       # Saf mantık, veri aktarımı ve çevrimdışı yönlendirme
-npm run typecheck              # Uygulama ve derleme yapılandırması
-npx playwright install chromium
-npm run test:e2e               # Masaüstü + mobil tarayıcı; demo yapılandırmasıyla derler
-npm run test:rules             # Java 21 gerekli; yalnızca demo-oyuncak yerel emülatörü
+npx playwright install chromium webkit
+npm run check:full
+
+# Katmanları ayrı çalıştırmak için
+npm test                       # Birim ve regresyon dosyaları
+npm run test:rules             # Yalnızca Firestore kuralları
+npm run test:integration       # Kurallar ve skor servisi
+npm run test:e2e               # Altı tarayıcı ve ekran profili
 ```
+
+**Android** için web derlemesini güncel tutun. Aşağıdaki PowerShell komutları proje kökünden çalışır. Son adım için bir Android test emülatörü açık olmalıdır.
+
+```powershell
+npm run cap:build
+.\android\gradlew.bat -p android :app:test
+.\android\gradlew.bat -p android :app:connectedDebugAndroidTest
+```
+
+Android cihaz testi paket adını, açılış dosyalarını ve çevrimdışı listedeki her dosyanın kurulu APK içinde okunabildiğini denetler. Oyun davranışlarını Playwright sınar.
 
 Firebase CLI uygulamanın bağımlılığı değildir; emülatör komutu sürümü sabitlenmiş CLI'ı npx önbelleğinde çalıştırır. Windows'ta Java `Unable to establish loopback connection` hatası verirse yalnızca test süreci için `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:/oyuncak-nonexistent-socket-directory` kullanılabilir; var olmayan bu dizin Java'yı TCP'ye döndürür.
 

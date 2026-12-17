@@ -291,6 +291,43 @@
   .garden-play-intro { grid-template-columns: 48px 1fr auto; }
   .garden-play-intro h1 { font-size: 28px; margin: 4px 0; }
 }
+/* Keep the board between the two hands on short touch screens. */
+@media (any-pointer: coarse) and (orientation: landscape) and (max-height: 500px) and (min-width: 540px) {
+  .garden-game-stage[data-game="tank-arena"] .garden-play-header {
+    padding-block: calc(10px + env(safe-area-inset-top, 0px)) 10px;
+  }
+  .garden-game-stage[data-game="tank-arena"] .garden-play-intro {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    padding: 0;
+  }
+  .tank-layout .tank-title { display: none; }
+  .garden-game-content .tank-layout {
+    --tank-key: clamp(44px, 6vw, 56px);
+    --tank-gap: 4px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    max-width: 960px;
+    padding: 8px;
+  }
+  .tank-layout .tank-board {
+    grid-area: 1 / 1;
+    /* Reserve three direction keys on each side and fit the 512×448 board. */
+    width: min(calc(100% - 6 * var(--tank-key) - 32px), calc((100vh - 92px) * 8 / 7));
+    max-width: calc((100dvh - 92px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) * 8 / 7);
+  }
+  .tank-layout .touch-controls-flex {
+    grid-area: 1 / 1;
+    margin: 0;
+    pointer-events: none;
+  }
+  .tank-layout .tank-buttons { max-width: none; padding: 0; }
+  .tank-buttons button { pointer-events: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   .garden-game-stage button { transition: none !important; }
 }

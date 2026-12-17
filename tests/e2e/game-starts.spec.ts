@@ -32,6 +32,9 @@ for (const game of GAME_CATALOG) {
     page.on('pageerror', error => errors.push(error.message));
     if (game.id === 'runner' && isMobile) await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(`/games/${game.id}`);
+    // The route loads GamesMenu lazily before it mounts the game workspace.
+    await expect(page.getByRole('heading', { level: 1, name: game.title, exact: true }))
+      .toBeAttached({ timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Oyunlara Dön', exact: true })).toBeVisible();
     await expect(page.getByText('Yükleniyor…', { exact: true })).toHaveCount(0);
     // Immediate-play games are explicit; a missing/late start button is a failure.

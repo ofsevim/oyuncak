@@ -40,7 +40,7 @@ android {
         release {
             // R8 ile kod küçültme + kaynak optimizasyonu
             minifyEnabled true
-            shrinkResources true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 
             // Release imzalama yalnızca keystore mevcutsa uygulanır

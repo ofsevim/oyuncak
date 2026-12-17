@@ -60,13 +60,13 @@ test('runner results let the player return to the games list', async ({ page, is
   await page.goto('/games/runner');
   const play = page.getByRole('button', { name: /BAŞLA/ });
   await expect(play).toBeVisible();
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 100);
+  // Use the same clock for the game loop and the animated result panel.
+  // Pausing only the game clock can leave a transparent dialog in the DOM.
   await play.press('Enter');
-  await page.clock.runFor(30_000);
 
   const result = page.getByRole('dialog', { name: 'Oyun Bitti!', exact: true });
-  await expect(result).toBeVisible();
+  await expect(result).toBeVisible({ timeout: 45_000 });
+  await expect(result).toHaveCSS('opacity', '1');
   await result.getByRole('button', { name: 'Oyunlara Dön' }).click({ timeout: 3_000 });
   await expect(page).toHaveURL(/\/games\/?$/);
   await expect(page.locator('[data-game-area]')).toHaveCount(0);

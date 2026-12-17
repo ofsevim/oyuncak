@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { getPlayerPreferences, setPlayerPreferences, type PlayerPreferences } from '@/utils/playerPreferences';
+import { usePlayerPreferences } from '@/hooks/usePlayerPreferences';
+import { setPlayerPreferences, type PlayerPreferences } from '@/utils/playerPreferences';
 import { settleScoreSync } from '@/utils/scoreSyncQueue';
 import { deleteAfterSync } from '@/utils/cloudDeletion';
 import { withTimeout } from '@/utils/promiseTimeout';
 
 export default function Parents() {
-  const [preferences, setPreferences] = useState(getPlayerPreferences);
+  const preferences = usePlayerPreferences();
   const [gateChallenge] = useState(() => {
     const a = Math.floor(Math.random() * 6) + 4;
     const b = Math.floor(Math.random() * 6) + 3;
@@ -19,8 +20,7 @@ export default function Parents() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const change = async (patch: Partial<PlayerPreferences>) => {
-    const next = setPlayerPreferences(patch);
-    setPreferences(next);
+    setPlayerPreferences(patch);
     if (patch.shareScores) {
       try {
         localStorage.removeItem('oyuncak.firebase.synced.v2');
@@ -63,7 +63,16 @@ export default function Parents() {
       <p>İlk oyunu birlikte seçin. Takma ad olarak gerçek ad, okul, telefon veya adres kullanmayın. Çizimleri düzenli olarak indirerek yedekleyin; tarayıcı verileri temizlendiğinde cihazdaki kayıtlar kaybolabilir.</p>
       <Link to="/privacy" className="inline-block text-primary underline">Veriler nasıl kullanılıyor?</Link>
     </section>
-    {!unlocked ? <form className="rounded-2xl border border-border bg-card p-6 space-y-4" onSubmit={(event) => { event.preventDefault(); if (Number.parseInt(answer.trim(), 10) === gateChallenge.expected) { setUnlocked(true); setError(''); } else setError('Yanıtı kontrol edip tekrar deneyin.'); }}>
+    {!unlocked ? <form className="rounded-2xl border border-border bg-card p-6 space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      const value = answer.trim();
+      if (/^\d+$/.test(value) && Number(value) === gateChallenge.expected) {
+        setUnlocked(true);
+        setError('');
+      } else {
+        setError('Yanıtı kontrol edip tekrar deneyin.');
+      }
+    }}>
       <h2 className="text-xl font-bold">Yetişkin ayarları</h2>
       <label className="block" htmlFor="parent-answer">Ayarları açmak için: {gateChallenge.question} kaç eder?</label>
       <input id="parent-answer" inputMode="numeric" value={answer} onChange={(event) => setAnswer(event.target.value)} className="w-28 rounded-xl border border-border bg-background p-3" />

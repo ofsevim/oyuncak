@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
@@ -79,6 +79,42 @@ test('unknown game routes show a recoverable not-found page', async ({ page }) =
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,follow');
 });
 
+async function parentAnswer(page: Page) {
+  const label = await page.locator('label[for="parent-answer"]').innerText();
+  const match = label.match(/(\d+)\s*×\s*(\d+)/);
+  if (!match) throw new Error(`Missing multiplication challenge in ${label}`);
+  return String(Number(match[1]) * Number(match[2]));
+}
+
+async function unlockParents(page: Page) {
+  await page.getByLabel(/Ayarları açmak için:/).fill(await parentAnswer(page));
+  await page.getByRole('button', { name: 'Ayarları aç', exact: true }).click();
+}
+
+test('parent settings reject answers with a correct integer prefix', async ({ page }) => {
+  await page.goto('/parents');
+  await page.getByLabel(/Ayarları açmak için:/).fill(`${await parentAnswer(page)}.5`);
+  await page.getByRole('button', { name: 'Ayarları aç', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Yanıtı kontrol edip tekrar deneyin.');
+  await expect(page.getByLabel('Global skor paylaşımı')).toHaveCount(0);
+  await unlockParents(page);
+  await expect(page.getByLabel('Global skor paylaşımı')).toBeVisible();
+});
+
+test('parent settings reflect score sharing changes in another tab', async ({ page, context }) => {
+  await page.goto('/parents');
+  await unlockParents(page);
+  const sharing = page.getByLabel('Global skor paylaşımı');
+  await expect(sharing).not.toBeChecked();
+  const otherTab = await context.newPage();
+  await otherTab.goto('/parents');
+  await unlockParents(otherTab);
+  await otherTab.getByLabel('Global skor paylaşımı').check();
+  await expect(sharing).toBeChecked();
+  await otherTab.getByLabel('Global skor paylaşımı').uncheck();
+  await expect(sharing).not.toBeChecked();
+});
+
 test('favorites and parent preferences persist after reload', async ({ page }, testInfo) => {
   await page.goto('/games');
   await page.getByRole('button', { name: 'Matematik favorilere ekle' }).waitFor();
@@ -90,20 +126,12 @@ test('favorites and parent preferences persist after reload', async ({ page }, t
   await page.reload();
   await expect(page.getByRole('button', { name: 'Matematik favorilerden çıkar' })).toHaveAttribute('aria-pressed', 'true');
   await page.goto('/parents');
-  const unlockParents = async () => {
-    const input = page.getByLabel(/Ayarları açmak için:/);
-    const labelText = await page.locator('label[for="parent-answer"]').textContent();
-    const match = labelText?.match(/(\d+)\s*×\s*(\d+)/);
-    const expected = match ? String(Number(match[1]) * Number(match[2])) : '21';
-    await input.fill(expected);
-    await page.getByRole('button', { name: 'Ayarları aç', exact: true }).click();
-  };
-  await unlockParents();
+  await unlockParents(page);
   await page.getByLabel('Animasyonları azalt').check();
   await page.getByRole('combobox', { name: 'Mola hatırlatıcısı' }).selectOption('15');
   await page.reload();
   await expect(page.locator('html')).toHaveClass(/reduced-motion/);
-  await unlockParents();
+  await unlockParents(page);
   await expect(page.getByRole('combobox', { name: 'Mola hatırlatıcısı' })).toHaveValue('15');
   await expect(page.getByLabel('Global skor paylaşımı')).not.toBeChecked();
 });

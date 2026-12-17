@@ -33,10 +33,7 @@ for (const route of ['/', '/games', '/draw', '/story', '/parents', ...GAME_CATAL
 
 test.describe('offline installation', () => {
 test.use({ serviceWorkers: 'allow' });
-test('Tank Arena package loads after precaching and reloads offline', async ({ page, context, browserName }) => {
-  // WebKit, çevrimdışı modda sayfa yenilemeyi motor düzeyinde reddediyor
-  // ("WebKit encountered an internal error"). Kapsam Chromium projelerinde korunur.
-  test.skip(browserName === 'webkit', 'WebKit engine cannot reload while offline');
+test('Tank Arena package loads after precaching and reloads offline', async ({ page, context }) => {
   await page.goto('/games/tank-arena');
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
@@ -52,10 +49,15 @@ test('tank controls remain available on touch screens after rotation', async ({ 
   test.skip(!isMobile, 'Touch control check');
   await page.goto('/games/tank-arena');
   await expect(page.frameLocator('iframe[title="Tank Arena"]').locator('canvas')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name:/BAŞLAT/ })).toBeVisible();
-  await page.getByRole('button', { name:/BAŞLAT/ }).tap();
+  const startPause = page.getByRole('button', { name: 'Başlat / Dur' });
+  await expect(startPause).toBeVisible();
+  await startPause.tap();
   await page.setViewportSize({ width:844, height:390 });
-  await expect(page.getByRole('button', { name:/BAŞLAT/ })).toBeVisible();
+  await expect(startPause).toBeInViewport({ ratio: 0.95 });
+  await expect(page.getByRole('button', { name: 'Ateş et' })).toBeInViewport({ ratio: 0.95 });
+  await expect(page.getByRole('button', { name: 'Aşağı' })).toBeInViewport({ ratio: 0.95 });
+  await expect(page.getByTitle('Tank Arena', { exact: true })).toBeInViewport({ ratio: 0.95 });
+  await startPause.tap();
 });
 
 test('runner HUD stays clear of pause controls during play', async ({ page, isMobile }) => {

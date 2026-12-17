@@ -52,6 +52,14 @@ export async function run() {
 
   stop();
 
+  const inProgress = new FakeRegistration();
+  inProgress.installing = new FakeWorker();
+  const stopWatching = watchForServiceWorkerUpdate(inProgress, () => true, () => { readyCount++; });
+  inProgress.installing.state = 'installed';
+  inProgress.installing.dispatchEvent(new Event('statechange'));
+  assert.equal(readyCount, 2, 'An update already installing when the page opens must still trigger the prompt');
+  stopWatching();
+
   const descriptors = ['navigator', 'window', 'caches'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
   const removed = [];
   let unregistered = 0;
