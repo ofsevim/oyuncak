@@ -110,14 +110,23 @@ test('brick breaker prevents game keys from scrolling the page', async ({ page }
 test('brick breaker loses one life per missed ball, saves the score and restarts', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await start(page, 33);
+  // At 50 ms per frame the game still runs all three fixed physics steps.
+  await start(page, 50);
+  const lives = page.locator('.garden-game-content span.opacity-100');
   for (const [index, direction] of ['ArrowLeft', 'ArrowRight', 'ArrowLeft'].entries()) {
     await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true })));
     await page.keyboard.down(direction);
     await page.clock.runFor(1000);
     await page.keyboard.up(direction);
-    await page.clock.runFor(4500);
-    if (index < 2) await expect(page.locator('.garden-game-content span.opacity-100')).toHaveCount(2 - index);
+    // Stop rendering idle frames once the ball is lost, especially on software WebKit.
+    for (let elapsed = 0; elapsed < 4500; elapsed += 250) {
+      await page.clock.runFor(250);
+      if (await lives.count() !== 3 - index) break;
+    }
+    if (index < 2) {
+      await page.clock.runFor(250); // A reset ball must not cost another life.
+      await expect(lives).toHaveCount(2 - index);
+    }
   }
   await expect(page.getByRole('heading', { name: 'Oyun Bitti!', exact: true })).toBeVisible();
   const saved = await page.evaluate(() => Number(localStorage.getItem('oyuncak.hs.brick-breaker')));
@@ -125,7 +134,7 @@ test('brick breaker loses one life per missed ball, saves the score and restarts
   await expect(page.getByText(`✨ ${saved} Puan`, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Tekrar Oyna', exact: true }).click();
   await expect(page.locator('.garden-game-content canvas')).toBeVisible();
-  await expect(page.locator('.garden-game-content span.opacity-100')).toHaveCount(3);
+  await expect(lives).toHaveCount(3);
   await expect(page.getByText('⭐ 0', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

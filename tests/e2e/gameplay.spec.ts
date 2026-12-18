@@ -181,6 +181,20 @@ test('regression: Piano leaves nickname typing out of recordings', async ({ page
   await expect(page.getByRole('button', { name: '▶️ Kaydı Çal (1 nota)', exact: true })).toBeVisible();
 });
 
+test('Escape releases the nickname dialog before its first animation frame', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/games/piano');
+  const record = page.getByRole('main').getByRole('button', { name: /Kaydet/ });
+  await record.focus();
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('oyuncak:open-nickname-modal')));
+  const dialog = page.getByRole('dialog', { name: 'Takma Adını Seç!' });
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(record).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('regression: Simon shows a sequence while muted without generating notes', async ({ page }) => {
   await page.addInitScript(() => {
     const createOscillator = AudioContext.prototype.createOscillator;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 import { sanitizeNickname, MAX_NICKNAME_LENGTH } from '@/lib/utils';
 import { AVATARS, useProfile } from '@/contexts/ProfileContext';
@@ -114,83 +114,80 @@ export default function NicknameModal() {
     setOpen(false);
   };
 
+  // A closed modal must stop intercepting input even if animation frames are suspended.
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-        >
-          <button
-            type="button"
-            className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm"
-            onClick={handleSkip}
-            aria-label="Takma ad penceresini kapat"
-          />
-          <motion.div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="nickname-title"
-            aria-describedby="nickname-desc"
-            className="relative w-full max-w-sm rounded-3xl p-6 text-center max-h-[90vh] overflow-y-auto"
-            style={{
-              background: 'rgba(15,18,25,0.95)',
-              border: '1px solid rgba(255,255,255,0.1)',
-              boxShadow: '0 24px 80px rgba(0,0,0,0.5)',
-            }}
-            initial={{ scale: 0.8, y: 30 }}
-            animate={{ scale: 1, y: 0 }}
-            exit={{ scale: 0.8, y: 30 }}
-          >
-            <span className="text-5xl block mb-3" aria-hidden="true">
-              {(AVATARS.find((a) => a.id === avatarId) ?? AVATARS[0]).emoji}
-            </span>
-            <h2 id="nickname-title" className="text-xl font-black text-white mb-1">Takma Adını Seç!</h2>
-            <p id="nickname-desc" className="text-sm text-white/75 mb-4">Gerçek adın yerine eğlenceli bir takma ad seç. Skor paylaşımı açıksa bu ad herkese görünür.</p>
-            <div className="flex flex-wrap justify-center gap-1.5 mb-4" role="radiogroup" aria-label="Avatar seçimi">
-              {AVATARS.map((avatar) => (
-                <button
-                  key={avatar.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={avatarId === avatar.id}
-                  aria-label={avatar.name}
-                  onClick={() => setAvatarId(avatar.id)}
-                  className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center transition-all ${
-                    avatarId === avatar.id
-                      ? 'bg-purple-500/40 ring-2 ring-purple-400 scale-110'
-                      : 'bg-white/5 hover:bg-white/10'
-                  }`}
-                >
-                  {avatar.emoji}
-                </button>
-              ))}
-            </div>
-            <input
-              ref={inputRef}
-              type="text"
-              value={name}
-              onChange={(event) => setName([...event.target.value].slice(0, MAX_NICKNAME_LENGTH).join(''))}
-              placeholder="Takma adın..."
-              aria-label="Takma adın"
-              className="w-full px-4 py-3 rounded-xl text-center font-bold text-white placeholder:text-white/65 text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500/50"
-              style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)' }}
-              onKeyDown={(event) => { if (event.key === 'Enter') handleSave(); }}
-            />
-            <div className="flex gap-3 mt-5">
-              <button type="button" onClick={handleSkip} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white/75 transition-all hover:bg-white/5" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>
-                Daha sonra
-              </button>
-              <button type="button" onClick={handleSave} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-purple-700 to-pink-700 shadow-lg shadow-purple-500/25 transition-all hover:shadow-purple-500/40 active:scale-95">
-                Kaydet
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <motion.div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+    >
+      <button
+        type="button"
+        className="absolute inset-0 cursor-default bg-black/60 backdrop-blur-sm"
+        onClick={handleSkip}
+        aria-label="Takma ad penceresini kapat"
+      />
+      <motion.div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nickname-title"
+        aria-describedby="nickname-desc"
+        className="relative w-full max-w-sm rounded-3xl p-6 text-center max-h-[90vh] overflow-y-auto"
+        style={{
+          background: 'rgba(15,18,25,0.95)',
+          border: '1px solid rgba(255,255,255,0.1)',
+          boxShadow: '0 24px 80px rgba(0,0,0,0.5)',
+        }}
+        initial={{ scale: 0.8, y: 30 }}
+        animate={{ scale: 1, y: 0 }}
+      >
+        <span className="text-5xl block mb-3" aria-hidden="true">
+          {(AVATARS.find((a) => a.id === avatarId) ?? AVATARS[0]).emoji}
+        </span>
+        <h2 id="nickname-title" className="text-xl font-black text-white mb-1">Takma Adını Seç!</h2>
+        <p id="nickname-desc" className="text-sm text-white/75 mb-4">Gerçek adın yerine eğlenceli bir takma ad seç. Skor paylaşımı açıksa bu ad herkese görünür.</p>
+        <div className="flex flex-wrap justify-center gap-1.5 mb-4" role="radiogroup" aria-label="Avatar seçimi">
+          {AVATARS.map((avatar) => (
+            <button
+              key={avatar.id}
+              type="button"
+              role="radio"
+              aria-checked={avatarId === avatar.id}
+              aria-label={avatar.name}
+              onClick={() => setAvatarId(avatar.id)}
+              className={`w-9 h-9 rounded-xl text-lg flex items-center justify-center transition-all ${
+                avatarId === avatar.id
+                  ? 'bg-purple-500/40 ring-2 ring-purple-400 scale-110'
+                  : 'bg-white/5 hover:bg-white/10'
+              }`}
+            >
+              {avatar.emoji}
+            </button>
+          ))}
+        </div>
+        <input
+          ref={inputRef}
+          type="text"
+          value={name}
+          onChange={(event) => setName([...event.target.value].slice(0, MAX_NICKNAME_LENGTH).join(''))}
+          placeholder="Takma adın..."
+          aria-label="Takma adın"
+          className="w-full px-4 py-3 rounded-xl text-center font-bold text-white placeholder:text-white/65 text-sm outline-none transition-all focus:ring-2 focus:ring-purple-500/50"
+          style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)' }}
+          onKeyDown={(event) => { if (event.key === 'Enter') handleSave(); }}
+        />
+        <div className="flex gap-3 mt-5">
+          <button type="button" onClick={handleSkip} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white/75 transition-all hover:bg-white/5" style={{ border: '1px solid rgba(255,255,255,0.1)' }}>
+            Daha sonra
+          </button>
+          <button type="button" onClick={handleSave} className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-purple-700 to-pink-700 shadow-lg shadow-purple-500/25 transition-all hover:shadow-purple-500/40 active:scale-95">
+            Kaydet
+          </button>
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
